@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pueblo de las Baterías</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: cálido, de aldea, con tensión de supervivencia
+   IDEA: una maqueta de madera de un pueblo sobre la mesa, con un tablero de marcador al lado
+   PICTURE: la escena 3D ocupa toda la pantalla; el marcador es un panel de madera
+   COLOUR and TYPE: madera #6b3f1f, papel #f6ead3, acento eléctrico #ffd23f; Fredoka
+   LAYOUT: escena a pantalla completa, barra superior, tarjetas de agentes a la derecha (abajo en móvil) */
+:root{--wood:#6b3f1f;--wood2:#8a5530;--paper:#f6ead3;--ink:#2b1a0e;--volt:#ffd23f;--ok:#57c84d;--mid:#f2a531;--bad:#e2493b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#1d140c;font-family:Fredoka,system-ui,sans-serif;color:var(--ink)}
+#scene{position:fixed;inset:0}
+#scene canvas{display:block}
+.panel{background:linear-gradient(180deg,#f9efdc,#eedcbc);border:3px solid var(--wood);border-radius:14px;box-shadow:0 6px 0 #3b220f,0 10px 24px #0007}
+#top{position:fixed;top:10px;left:10px;right:10px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:8px 14px;z-index:5}
+#top h1{font-size:22px;margin:0;line-height:1.05;color:var(--wood)}
+.stat{display:flex;flex-direction:column;line-height:1.1}
+.stat b{font-size:20px;white-space:nowrap}
+.stat span{font-size:13px;color:#7a5a3d}
+.grow{flex:1}
+button{font:600 15px Fredoka,system-ui,sans-serif;min-height:40px;padding:6px 12px;border-radius:10px;border:2px solid var(--wood);background:#fff8ea;color:var(--ink);cursor:pointer;box-shadow:0 3px 0 var(--wood)}
+button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--wood)}
+button:focus-visible{outline:3px solid var(--volt);outline-offset:2px}
+button.on{background:var(--volt)}
+button:disabled{opacity:.45;cursor:default}
+#side{position:fixed;top:92px;right:10px;width:290px;max-height:calc(100% - 104px);overflow:auto;display:flex;flex-direction:column;gap:8px;z-index:4}
+.card{padding:9px 11px;cursor:pointer;transition:transform .15s}
+.card.sel{outline:3px solid var(--volt)}
+.card.dead{filter:grayscale(1);opacity:.75}
+.card .row{display:flex;align-items:center;gap:8px}
+.dot{width:14px;height:14px;border-radius:50%;border:2px solid var(--ink);flex:none}
+.card h3{margin:0;font-size:17px;flex:1}
+.card .st{font-size:13px;color:#6d4f33}
+.bar{height:12px;border-radius:6px;background:#3b220f33;overflow:hidden;margin:6px 0 4px;border:1px solid #3b220f55}
+.bar i{display:block;height:100%;transition:width .2s}
+.inv{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px}
+.inv b{font-weight:700}
+.help{min-height:32px;padding:2px 8px;font-size:13px}
+#log{position:fixed;left:10px;bottom:10px;width:330px;padding:8px 12px;font-size:14px;z-index:4;max-height:170px;overflow:hidden}
+#log p{margin:2px 0}
+#log p:first-child{font-weight:600}
+.lbl{font:600 12px Fredoka,system-ui,sans-serif;color:#fff;text-align:center;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap}
+.lbl .mb{width:46px;height:6px;margin:2px auto 0;background:#0008;border-radius:3px;overflow:hidden;border:1px solid #000}
+.lbl .mb i{display:block;height:100%}
+.lbl .tag{font-size:11px;color:#ffd23f}
+.lbl .tag:empty{display:none}
+.mk{font:700 13px Fredoka,system-ui,sans-serif;background:var(--paper);border:2px solid var(--wood);border-radius:8px;padding:2px 8px;color:var(--ink);white-space:nowrap}
+#over{position:fixed;inset:0;display:none;place-items:center;background:#0009;z-index:10}
+#over .panel{padding:24px 28px;max-width:440px;text-align:center}
+#over h2{font-size:38px;margin:0 0 8px;color:var(--wood)}
+#over p{font-size:17px}
+#intro{position:fixed;inset:0;display:grid;place-items:center;background:#000a;z-index:11}
+#intro .panel{padding:22px 26px;max-width:520px}
+#intro h2{margin:0 0 6px;font-size:32px;color:var(--wood);line-height:1.05}
+#intro ul{padding-left:20px;margin:8px 0 14px;font-size:16px;line-height:1.45}
+@media(max-width:760px){
+  #top h1{font-size:18px}
+  #side{top:auto;bottom:8px;left:8px;right:8px;width:auto;flex-direction:row;overflow-x:auto;max-height:none}
+  .card{min-width:200px}
+  #log{display:none}
+}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="scene"></div>
+
+<div id="top" class="panel">
+  <h1>Pueblo de las Baterías</h1>
+  <div class="stat"><b id="day">Día 1</b><span id="clock">06:00</span></div>
+  <div class="stat"><b id="price">$25</b><span>precio batería</span></div>
+  <div class="stat"><b id="alive">5 / 5</b><span>agentes vivos</span></div>
+  <div class="grow"></div>
+  <button id="pause">Pausa</button>
+  <button data-sp="1" class="on">x1</button>
+  <button data-sp="2">x2</button>
+  <button data-sp="4">x4</button>
+  <button data-sp="8">x8</button>
+  <button id="crime" class="on" aria-pressed="true">Robos y fuego: sí</button>
+  <button id="restart">Reiniciar</button>
+</div>
+
+<div id="side"></div>
+<div id="log" class="panel"><p>Cargando el pueblo…</p></div>
+
+<div id="intro">
+  <div class="panel">
+    <h2>Sobrevive 10 días</h2>
+    <p>Cinco agentes viven en cinco casas de madera y piedra. Cada casa funciona con una batería que se gasta, y de noche se gasta más rápido.</p>
+    <ul>
+      <li>Los agentes talan <b>madera</b> en el bosque y sacan <b>piedra</b> de la cantera.</li>
+      <li>Venden lo que cargan en el mercado y con el <b>dinero</b> compran baterías.</li>
+      <li>Si la batería de una casa llega a <b>0</b>, su agente pierde.</li>
+      <li>Ahorrando madera y piedra mejoran la casa: porche aislado y panel solar.</li>
+      <li>Los agentes codiciosos <b>roban</b> dinero y material al más rico. Si el dueño está en casa, lo atrapa.</li>
+      <li>Quien fue robado guarda rencor y puede <b>quemar la casa</b> del ladrón: pierde batería, mejoras y material, y corre a apagar el fuego.</li>
+      <li>El precio de la batería sube con cada compra y cada día. Tienes 3 ayudas de $10.</li>
+    </ul>
+    <button id="start" class="on">Empezar</button>
+  </div>
+</div>
+
+<div id="over"><div class="panel"><h2 id="oT">Fin</h2><p id="oP"></p><button id="again" class="on">Jugar otra vez</button></div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+{
+// ---------- Constantes del juego ----------
+const DAY = 50;               // segundos de simulación por día
+const GOAL_DAYS = 10;
+const DRAIN = 1.05;           // batería por segundo
+const NIGHT_MULT = 1.45;
+const CHARGE = 60;            // carga de una batería nueva
+const CARRY = { wood: 6, stone: 5 };
+const VALUE = { wood: 4, stone: 6 };
+const WORK = { wood: 1.5, stone: 2.4 };   // segundos por unidad
+const UPG = [ { wood: 8, stone: 4, name: 'porche aislado' }, { wood: 6, stone: 8, name: 'panel solar' } ];
+const DEFS = [
+  { name: 'Ana',   color: 0xe2493b, pref: 'wood',  buyAt: 50, speed: 4.0, rate: 1.0,  saver: true,  greed: .25 },
+  { name: 'Bruno', color: 0x3a7bd5, pref: 'stone', buyAt: 40, speed: 3.6, rate: 1.1,  saver: false, greed: .7 },
+  { name: 'Carla', color: 0x9b59b6, pref: 'mix',   buyAt: 55, speed: 4.3, rate: 0.9,  saver: true,  greed: .45 },
+  { name: 'Diego', color: 0xf2a531, pref: 'wood',  buyAt: 32, speed: 3.4, rate: 1.15, saver: false, greed: .85 },
+  { name: 'Elena', color: 0x1fae8c, pref: 'stone', buyAt: 45, speed: 3.9, rate: 1.0,  saver: true,  greed: .35 },
+];
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const qs = new URLSearchParams(location.search);
+
+// ---------- Render ----------
+const host = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+host.appendChild(renderer.domElement);
+const labels = new CSS2DRenderer();
+labels.setSize(innerWidth, innerHeight);
+Object.assign(labels.domElement.style, { position: 'absolute', top: 0, left: 0, pointerEvents: 'none' });
+host.appendChild(labels.domElement);
+
+const scene = new THREE.Scene();
+const DAY_SKY = new THREE.Color(0x8fd0f0), NIGHT_SKY = new THREE.Color(0x0c1430), DUSK = new THREE.Color(0xf29a5c);
+scene.background = DAY_SKY.clone();
+scene.fog = new THREE.Fog(scene.background, 95, 210);
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 500);
+camera.position.set(0, 52, 66);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.maxPolarAngle = 1.42;
+controls.minDistance = 12; controls.maxDistance = 140;
+
+const hemi = new THREE.HemisphereLight(0xcfeaff, 0x4f6b2f, 0.9);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff0d0, 2.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 250 });
+sun.shadow.bias = -0.0005;
+scene.add(sun, sun.target);
+const moon = new THREE.DirectionalLight(0x7f9cff, 0.0);
+moon.position.set(-40, 60, -30);
+scene.add(moon);
+
+// ---------- Texturas procedurales ----------
+function tex(w, h, draw, rx = 1, ry = 1) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+const logTex = tex(128, 256, (g, w, h) => {
+  g.fillStyle = '#8a5530'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 70; i++) {
+    g.strokeStyle = `rgba(${rand(50, 110) | 0},${rand(25, 55) | 0},12,${rand(.2, .5)})`;
+    g.lineWidth = rand(1, 3); g.beginPath();
+    const x = rand(0, w); g.moveTo(x, 0);
+    for (let y = 0; y <= h; y += 16) g.lineTo(x + Math.sin(y * .04 + i) * rand(1, 3), y);
+    g.stroke();
+  }
+  for (let k = 0; k < 3; k++) { g.fillStyle = '#4a2a12aa'; g.beginPath(); g.ellipse(rand(10, w - 10), rand(10, h - 10), 4, 9, 0, 0, 7); g.fill(); }
+});
+const plankTex = tex(256, 128, (g, w, h) => {
+  g.fillStyle = '#9a6538'; g.fillRect(0, 0, w, h);
+  for (let r = 0; r < 4; r++) {
+    g.fillStyle = `hsl(25,${rand(38, 50)}%,${rand(30, 40)}%)`; g.fillRect(0, r * 32, w, 31);
+    for (let i = 0; i < 14; i++) { g.fillStyle = `rgba(40,20,5,${rand(.1, .3)})`; g.fillRect(0, r * 32 + rand(0, 30), w, 1); }
+    g.fillStyle = '#3a1f0c'; g.fillRect(0, r * 32 + 31, w, 1); g.fillRect(rand(40, 220), r * 32, 2, 31);
+  }
+}, 2, 2);
+const shingleTex = tex(256, 256, (g, w, h) => {
+  g.fillStyle = '#5a2f1a'; g.fillRect(0, 0, w, h);
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 9; c++) {
+    g.fillStyle = `hsl(${rand(10, 22)},${rand(35, 50)}%,${rand(22, 34)}%)`;
+    g.fillRect(c * 32 - (r % 2) * 16, r * 32, 30, 30);
+  }
+}, 3, 2);
+const stoneTex = tex(256, 256, (g, w, h) => {
+  g.fillStyle = '#5b5750'; g.fillRect(0, 0, w, h);
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 6; c++) {
+    const v = rand(120, 175) | 0; g.fillStyle = `rgb(${v},${v - 4},${v - 12})`;
+    g.beginPath(); g.roundRect(c * 46 - (r % 2) * 22 + 2, r * 32 + 2, 42, 28, 7); g.fill();
+  }
+}, 2, 1);
+const grassTex = tex(256, 256, (g, w, h) => {
+  g.fillStyle = '#5f9a3a'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 2500; i++) { g.fillStyle = `hsla(${rand(80, 110)},${rand(35, 55)}%,${rand(28, 48)}%,.6)`; g.fillRect(rand(0, w), rand(0, h), 2, rand(2, 5)); }
+}, 28, 28);
+const dirtTex = tex(128, 128, (g, w, h) => {
+  g.fillStyle = '#a7835a'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 600; i++) { g.fillStyle = `rgba(${rand(90, 150) | 0},${rand(70, 110) | 0},50,.5)`; g.fillRect(rand(0, w), rand(0, h), 2, 2); }
+}, 1, 6);
+const awnTex = tex(128, 32, (g, w) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#fff4dc' : '#d9443a'; g.fillRect(i * w / 8, 0, w / 8, 32); } });
+
+const M = {
+  log: new THREE.MeshStandardMaterial({ map: logTex, roughness: .9 }),
+  plank: new THREE.MeshStandardMaterial({ map: plankTex, roughness: .85 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x4a2a14, roughness: .9 }),
+  roof: new THREE.MeshStandardMaterial({ map: shingleTex, roughness: .95 }),
+  stone: new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 1 }),
+  rock: new THREE.MeshStandardMaterial({ color: 0x8d8a83, roughness: 1, flatShading: true }),
+  leaf: new THREE.MeshStandardMaterial({ color: 0x2f7a35, roughness: .9, flatShading: true }),
+  leaf2: new THREE.MeshStandardMaterial({ color: 0x3f9440, roughness: .9, flatShading: true }),
+  trunk: new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 1 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0x3c4148, metalness: .6, roughness: .4 }),
+  solar: new THREE.MeshStandardMaterial({ color: 0x1b3a78, metalness: .5, roughness: .2 }),
+  skin: new THREE.MeshStandardMaterial({ color: 0xf0c49a }),
+  pants: new THREE.MeshStandardMaterial({ color: 0x34405a }),
+  awning: new THREE.MeshStandardMaterial({ map: awnTex, side: THREE.DoubleSide }),
+  burnt: new THREE.MeshStandardMaterial({ map: logTex, color: 0x3a2a22, roughness: 1 }),
+  flame: new THREE.MeshStandardMaterial({ color: 0xff7a1a, emissive: 0xff5500, emissiveIntensity: 2.2, transparent: true, opacity: .9 }),
+  flame2: new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0xffb000, emissiveIntensity: 2.5, transparent: true, opacity: .85 }),
+  smoke: new THREE.MeshStandardMaterial({ color: 0x333333, transparent: true, opacity: .45, depthWrite: false }),
+};
+function mesh(geo, mat, x = 0, y = 0, z = 0, parent) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  if (parent) parent.add(m);
+  return m;
+}
+function label(html, cls, obj, y) {
+  const d = document.createElement('div'); d.className = cls; d.innerHTML = html;
+  const o = new CSS2DObject(d); o.position.y = y; obj.add(o); return d;
+}
+
+// ---------- Terreno ----------
+const ground = mesh(new THREE.PlaneGeometry(260, 260), new THREE.MeshStandardMaterial({ map: grassTex, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const plaza = mesh(new THREE.CircleGeometry(9, 40), new THREE.MeshStandardMaterial({ map: dirtTex, roughness: 1 }), 0, .02, 0, scene);
+plaza.rotation.x = -Math.PI / 2;
+const pathMat = new THREE.MeshStandardMaterial({ map: dirtTex, roughness: 1 });
+function path(a, b, w = 2.4) {
+  const len = a.distanceTo(b), p = mesh(new THREE.PlaneGeometry(w, len), pathMat, (a.x + b.x) / 2, .015, (a.z + b.z) / 2, scene);
+  p.rotation.x = -Math.PI / 2; p.rotation.z = Math.atan2(b.x - a.x, b.z - a.z) + Math.PI; p.castShadow = false;
+}
+
+// ---------- Mercado ----------
+const market = { pos: new THREE.Vector3(0, 0, 0), price: 25, sold: 0, group: new THREE.Group() };
+scene.add(market.group);
+(() => {
+  const g = market.group;
+  mesh(new THREE.CylinderGeometry(5.2, 5.6, .4, 24), M.stone, 0, .2, 0, g);
+  for (const [x, z] of [[-3, -2], [3, -2], [-3, 2], [3, 2]]) mesh(new THREE.CylinderGeometry(.15, .15, 3.6, 8), M.log, x, 2.2, z, g);
+  mesh(new THREE.BoxGeometry(5.4, 1, 1.2), M.plank, 0, .9, 1.4, g);
+  const aw = mesh(new THREE.PlaneGeometry(7, 5.2), M.awning, 0, 4, 0, g); aw.rotation.x = -Math.PI / 2 + .12;
+  for (let i = 0; i < 6; i++) {
+    const b = mesh(new THREE.BoxGeometry(.5, .7, .4), M.metal, -2 + i * .8, 1.75, 1.4, g);
+    mesh(new THREE.BoxGeometry(.52, .2, .42), new THREE.MeshStandardMaterial({ color: 0xffd23f, emissive: 0x664d00 }), 0, .2, 0, b);
+  }
+  for (let i = 0; i < 6; i++) { const l = mesh(new THREE.CylinderGeometry(.25, .25, 2.4, 8), M.log, -4.4, .45 + (i > 2 ? .45 : 0), -1 + (i % 3) * .5, g); l.rotation.x = Math.PI / 2; }
+  for (let i = 0; i < 5; i++) mesh(new THREE.DodecahedronGeometry(rand(.3, .5)), M.rock, 4.3 + rand(-.4, .4), .5, -1 + i * .5, g);
+  market.label = label('', 'mk', g, 5.4);
+})();
+
+// ---------- Casas ----------
+const houses = [];
+const R_HOUSE = 22;
+function buildHouse(i) {
+  const ang = i * Math.PI * 2 / 5 + Math.PI / 2;
+  const pos = new THREE.Vector3(Math.cos(ang) * R_HOUSE, 0, Math.sin(ang) * R_HOUSE);
+  const g = new THREE.Group(); g.position.copy(pos);
+  g.rotation.y = Math.atan2(-pos.x, -pos.z);
+  scene.add(g);
+  const W = 7, D = 5.5, r = .28, rows = 7, step = r * 1.8, H = rows * step + .4;
+  mesh(new THREE.BoxGeometry(W + 1, .6, D + 1), M.stone, 0, .3, 0, g);
+  mesh(new THREE.BoxGeometry(W - .1, H - .3, D - .1), M.dark, 0, .6 + (H - .3) / 2, 0, g);
+  const logX = new THREE.CylinderGeometry(r, r, W + .7, 10), logZ = new THREE.CylinderGeometry(r, r, D + .7, 10);
+  const logs = [];
+  for (let k = 0; k < rows; k++) {
+    for (const s of [-1, 1]) {
+      const a = mesh(logX, M.log, 0, .6 + r + k * step, s * D / 2, g); a.rotation.z = Math.PI / 2;
+      const b = mesh(logZ, M.log, s * W / 2, .6 + r + k * step + step / 2, 0, g); b.rotation.x = Math.PI / 2;
+      logs.push(a, b);
+    }
+  }
+  // techo a dos aguas
+  const top = .6 + H, run = D / 2 + .8, rise = 2.3, slope = Math.hypot(run, rise), tilt = Math.atan2(rise, run);
+  for (const s of [-1, 1]) {
+    const p = mesh(new THREE.BoxGeometry(W + 1.4, .22, slope), M.roof, 0, top + rise / 2, s * run / 2, g);
+    p.rotation.x = s * tilt;
+  }
+  const tri = new THREE.Shape([new THREE.Vector2(-D / 2 - .1, 0), new THREE.Vector2(D / 2 + .1, 0), new THREE.Vector2(0, rise * (D / 2) / run + .1)]);
+  for (const s of [-1, 1]) {
+    const gm = mesh(new THREE.ShapeGeometry(tri), new THREE.MeshStandardMaterial({ map: plankTex, side: THREE.DoubleSide }), s * (W / 2 + .05), top - .05, 0, g);
+    gm.rotation.y = Math.PI / 2;
+  }
+  mesh(new THREE.BoxGeometry(.9, 2.4, .9), M.stone, -W / 4, top + 1.6, -.8, g);
+  // puerta y ventanas
+  mesh(new THREE.BoxGeometry(1.3, 2.3, .2), M.plank, 0, 1.75, D / 2 + r + .05, g);
+  mesh(new THREE.SphereGeometry(.08), M.metal, .45, 1.75, D / 2 + r + .2, g);
+  const win = new THREE.MeshStandardMaterial({ color: 0x1d2a3a, emissive: 0xffc35a, emissiveIntensity: 0, roughness: .3 });
+  for (const [x, z, ry] of [[-2.3, D / 2 + r + .05, 0], [2.3, D / 2 + r + .05, 0], [-W / 2 - r - .05, 0, Math.PI / 2], [0, -D / 2 - r - .05, 0]]) {
+    const w = mesh(new THREE.BoxGeometry(1.1, 1, .12), win, x, 2.3, z, g); w.rotation.y = ry;
+    const f = mesh(new THREE.BoxGeometry(1.35, 1.25, .08), M.dark, x, 2.3, z, g); f.rotation.y = ry;
+    f.position.addScaledVector(new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)), -.04 * Math.sign(z || -x));
+  }
+  // batería en la pared lateral
+  const bat = new THREE.Group(); bat.position.set(W / 2 + r + .45, .6, 1); g.add(bat);
+  mesh(new THREE.BoxGeometry(.7, 1.8, 1.1), M.metal, 0, .9, 0, bat);
+  mesh(new THREE.BoxGeometry(.3, .2, .3), M.metal, 0, 1.9, 0, bat);
+  const fillMat = new THREE.MeshStandardMaterial({ color: 0x57c84d, emissive: 0x57c84d, emissiveIntensity: .6 });
+  const fillGeo = new THREE.BoxGeometry(.74, 1.5, .5); fillGeo.translate(0, .75, 0);
+  const fill = mesh(fillGeo, fillMat, 0, .15, 0, bat);
+  // luz interior
+  const lamp = new THREE.PointLight(0xffc06a, 0, 16, 1.6); lamp.position.set(0, 2.6, D / 2 + 1.6); g.add(lamp);
+  // mejoras (ocultas al inicio)
+  const porch = new THREE.Group(); porch.visible = false; g.add(porch);
+  mesh(new THREE.BoxGeometry(W, .25, 2), M.plank, 0, .5, D / 2 + 1.4, porch);
+  for (const x of [-W / 2 + .2, -1.3, 1.3, W / 2 - .2]) mesh(new THREE.BoxGeometry(.18, 1, .18), M.log, x, 1.1, D / 2 + 2.3, porch);
+  for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(W / 2 - 1.3, .14, .12), M.log, s * (W / 4 + .55), 1.45, D / 2 + 2.3, porch);
+  const solar = new THREE.Group(); solar.visible = false; g.add(solar);
+  const sp = mesh(new THREE.BoxGeometry(3.2, .12, 1.9), M.solar, 1.4, top + rise / 2 + .25, run / 2 + .05, solar); sp.rotation.x = tilt;
+  const door = new THREE.Vector3(0, 0, D / 2 + 3.2).applyEuler(g.rotation).add(pos);
+  const stash = new THREE.Group(); stash.position.set(-W / 2 - 1.6, .6, 1.5); g.add(stash);
+  const fire = new THREE.Group(); fire.visible = false; g.add(fire);
+  const flames = [];
+  for (let k = 0; k < 9; k++) {
+    const f = mesh(new THREE.ConeGeometry(rand(.5, .9), rand(1.6, 2.8), 7), k % 2 ? M.flame2 : M.flame, rand(-W / 2, W / 2), top + rand(-.6, 1.6), rand(-D / 2, D / 2), fire);
+    f.castShadow = false; f.userData.b = f.scale.clone(); f.userData.ph = rand(0, 7); flames.push(f);
+  }
+  const smoke = [];
+  for (let k = 0; k < 6; k++) { const m = mesh(new THREE.SphereGeometry(rand(.6, 1.1), 8, 6), M.smoke, rand(-2, 2), top + 2, rand(-1.5, 1.5), fire); m.castShadow = false; m.userData.t = k / 6; smoke.push(m); }
+  const fireLight = new THREE.PointLight(0xff7a20, 0, 30, 1.4); fireLight.position.set(0, top + 1, 0); fire.add(fireLight);
+  const h = { i, pos, group: g, door, fill, fillMat, win, lamp, porch, solar, stash, logs, fire, flames, smoke, fireLight, burning: 0, top };
+  path(door, market.pos.clone().add(door.clone().setLength(5.5)));
+  houses.push(h);
+  return h;
+}
+for (let i = 0; i < 5; i++) buildHouse(i);
+
+// ---------- Bosque y cantera ----------
+const trees = [], rocks = [];
+function addTree(x, z, harvest) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+  const s = rand(.85, 1.25); g.scale.setScalar(s);
+  const trunk = mesh(new THREE.CylinderGeometry(.35, .5, 3, 8), M.trunk, 0, 1.5, 0, g);
+  const crown = new THREE.Group(); g.add(crown);
+  mesh(new THREE.ConeGeometry(2.2, 3.4, 8), M.leaf, 0, 4, 0, crown);
+  mesh(new THREE.ConeGeometry(1.7, 2.8, 8), M.leaf2, 0, 5.5, 0, crown);
+  mesh(new THREE.ConeGeometry(1.1, 2, 8), M.leaf, 0, 6.8, 0, crown);
+  if (harvest) trees.push({ g, trunk, crown, wood: 8, regrow: 0, pos: g.position, users: 0 });
+}
+function addRock(x, z) {
+  const m = mesh(new THREE.DodecahedronGeometry(rand(1.4, 2.2)), M.rock, x, .9, z, scene);
+  m.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3)); m.scale.y = .75;
+  rocks.push({ m, pos: m.position, users: 0 });
+}
+const FOREST = [36, 180, 252], QUARRY = [108, 324];
+for (const a of FOREST) {
+  const c = new THREE.Vector3(Math.cos(a * Math.PI / 180) * 44, 0, Math.sin(a * Math.PI / 180) * 44);
+  for (let k = 0; k < 12; k++) { const r = rand(2, 10), t = rand(0, 7); addTree(c.x + Math.cos(t) * r, c.z + Math.sin(t) * r, true); }
+}
+for (const a of QUARRY) {
+  const c = new THREE.Vector3(Math.cos(a * Math.PI / 180) * 42, 0, Math.sin(a * Math.PI / 180) * 42);
+  const pit = mesh(new THREE.CircleGeometry(9, 24), new THREE.MeshStandardMaterial({ color: 0x8c8577, roughness: 1 }), c.x, .02, c.z, scene);
+  pit.rotation.x = -Math.PI / 2;
+  for (let k = 0; k < 7; k++) { const t = k / 7 * 6.28 + rand(-.2, .2), r = rand(3.5, 6.5); addRock(c.x + Math.cos(t) * r, c.z + Math.sin(t) * r); }
+}
+for (let k = 0; k < 70; k++) { const t = rand(0, 6.28), r = rand(68, 115); addTree(Math.cos(t) * r, Math.sin(t) * r, false); }
+
+// ---------- Agentes ----------
+function person(color) {
+  const g = new THREE.Group(), shirt = new THREE.MeshStandardMaterial({ color });
+  const legs = [-1, 1].map(s => { const p = new THREE.Group(); p.position.set(s * .15, .75, 0); g.add(p); mesh(new THREE.BoxGeometry(.2, .75, .22), M.pants, 0, -.37, 0, p); return p; });
+  mesh(new THREE.BoxGeometry(.62, .8, .36), shirt, 0, 1.15, 0, g);
+  const arms = [-1, 1].map(s => { const p = new THREE.Group(); p.position.set(s * .41, 1.48, 0); g.add(p); mesh(new THREE.BoxGeometry(.16, .68, .18), shirt, 0, -.32, 0, p); mesh(new THREE.SphereGeometry(.1, 8, 6), M.skin, 0, -.7, 0, p); return p; });
+  mesh(new THREE.SphereGeometry(.27, 14, 10), M.skin, 0, 1.82, 0, g);
+  mesh(new THREE.CylinderGeometry(.3, .32, .18, 12), shirt, 0, 2.03, 0, g);
+  mesh(new THREE.CylinderGeometry(.42, .42, .04, 14), shirt, 0, 1.96, 0, g);
+  const tool = new THREE.Group(); tool.position.set(0, -.72, .1); tool.rotation.x = Math.PI / 2; arms[1].add(tool);
+  mesh(new THREE.CylinderGeometry(.04, .04, .9, 6), M.trunk, 0, .3, 0, tool);
+  mesh(new THREE.BoxGeometry(.08, .2, .32), M.metal, 0, .7, .1, tool);
+  tool.visible = false;
+  const cargo = new THREE.Group(); cargo.position.set(0, 1.2, -.35); g.add(cargo);
+  const logs = new THREE.Group(); cargo.add(logs);
+  for (let k = 0; k < 3; k++) { const l = mesh(new THREE.CylinderGeometry(.12, .12, .9, 8), M.log, 0, k * .2 - .2, -.1, logs); l.rotation.z = Math.PI / 2; }
+  const stones = new THREE.Group(); cargo.add(stones);
+  for (let k = 0; k < 3; k++) mesh(new THREE.DodecahedronGeometry(.18), M.rock, (k - 1) * .2, k % 2 * .2 - .1, -.12, stones);
+  g.scale.setScalar(1.4);
+  return { g, legs, arms, tool, logs, stones, shirt };
+}
+
+const log = [];
+function say(msg) {
+  const d = Math.floor(sim.time / DAY) + 1;
+  (window.__ev ||= []).push(`${d}|${msg}`);
+  log.unshift(`Día ${d} · ${msg}`); log.length = Math.min(log.length, 7);
+  document.getElementById('log').innerHTML = log.map(m => `<p>${m}</p>`).join('');
+}
+
+class Agent {
+  constructor(i, def) {
+    Object.assign(this, def);
+    this.i = i; this.house = houses[i];
+    this.battery = 100; this.money = 25; this.carry = null; this.amt = 0;
+    this.sw = 0; this.ss = 0; this.level = 0; this.alive = true; this.packed = false;
+    this.plan = []; this.status = 'Saliendo de casa'; this.walk = 0; this.busy = 0;
+    this.grudge = null; this.cd = 20 + rand(0, 15); this.crimes = 0;
+    this.body = person(def.color);
+    this.body.g.position.copy(this.house.door).add(new THREE.Vector3(rand(-1, 1), 0, rand(-1, 1)));
+    scene.add(this.body.g);
+    this.lbl = label(`${def.name}<div class="mb"><i></i></div><div class="tag"></div>`, 'lbl', this.body.g, 2.7);
+    this.lblBar = this.lbl.querySelector('i'); this.lblTag = this.lbl.querySelector('.tag');
+    this.house.fillMat.color.setHex(0x57c84d);
+  }
+  get pos() { return this.body.g.position; }
+  marketSpot() { return market.pos.clone().add(this.house.pos.clone().setLength(6.2)).add(new THREE.Vector3(rand(-.8, .8), 0, rand(-.8, .8))); }
+  go(p, status) { this.plan.push({ t: 'go', p: p.clone().setY(0), status }); }
+  work(dur, status, fn) { this.plan.push({ t: 'work', d: dur, status, fn }); }
+  act(fn) { this.plan.push({ t: 'act', fn }); }
+
+  interrupt() { for (const s of this.plan) if (s.end) s.end(); this.plan = []; this.face = null; }
+  others() { return agents.filter(o => o !== this && o.alive); }
+  decide() {
+    const price = market.price, eta = (this.pos.distanceTo(market.pos) + this.house.door.length()) / this.speed;
+    const low = this.battery < Math.max(this.buyAt, eta * DRAIN * NIGHT_MULT * 1.3 + 12);
+    if (this.house.burning > 0) { this.fightFire(); return; }
+    if (this.packed) { this.go(this.house.door, 'Lleva la batería a casa'); this.act(() => this.install()); return; }
+    if (low && this.money >= price) {
+      this.go(this.marketSpot(), 'Va a comprar batería');
+      this.act(() => {
+        if (this.money >= market.price) {
+          this.money -= market.price; this.packed = true; market.sold++;
+          say(`${this.name} compró una batería por $${market.price.toFixed(0)}`);
+          market.price += 0.4;
+        }
+      });
+      this.go(this.house.door, 'Lleva la batería a casa');
+      this.act(() => this.install());
+      return;
+    }
+    if (sim.crime && this.amt === 0 && this.cd <= 0 && this.battery > 35 && this.crime(low, price)) return;
+    if (this.amt > 0) {
+      const lvl = UPG[this.level];
+      const keep = this.saver && lvl && this.battery > 65 && this.money >= price * .6 && (this.carry === 'wood' ? this.sw < lvl.wood : this.ss < lvl.stone);
+      if (keep) {
+        this.go(this.house.door, 'Guarda material en casa');
+        this.act(() => { if (this.carry === 'wood') this.sw += this.amt; else this.ss += this.amt; this.amt = 0; this.carry = null; this.updStash(); });
+      } else {
+        const what = this.carry === 'wood' ? 'madera' : 'piedra';
+        this.go(this.marketSpot(), `Lleva ${what} al mercado`);
+        this.act(() => {
+          const earn = this.amt * VALUE[this.carry] * rand(.9, 1.15);
+          this.money += earn; this.amt = 0; this.carry = null;
+        });
+      }
+      return;
+    }
+    const lvl = UPG[this.level];
+    if (lvl && this.sw >= lvl.wood && this.ss >= lvl.stone) {
+      this.go(this.house.door, `Construye ${lvl.name}`);
+      this.work(5, `Construye ${lvl.name}`, () => {
+        this.sw -= lvl.wood; this.ss -= lvl.stone; this.level++; this.updStash();
+        (this.level === 1 ? this.house.porch : this.house.solar).visible = true;
+        say(`${this.name} construyó ${lvl.name}`);
+      });
+      return;
+    }
+    // elegir recurso
+    let type = this.pref === 'mix' ? pick(['wood', 'stone']) : this.pref;
+    const urgent = this.battery < 30 && this.money < price;
+    if (this.saver && lvl && this.battery > 65 && this.money >= price * .6) type = this.sw < lvl.wood ? 'wood' : this.ss < lvl.stone ? 'stone' : type;
+    let best = null, bd = 1e9;
+    const pool = type === 'wood' ? trees.filter(t => t.wood > 0 && t.users < 2) : rocks.filter(r => r.users < 2);
+    const all = urgent ? [...trees.filter(t => t.wood > 0 && t.users < 2), ...rocks.filter(r => r.users < 2)] : pool;
+    for (const s of all) { const d = s.pos.distanceTo(this.pos) + s.pos.length() * .6; if (d < bd) { bd = d; best = s; } }
+    if (!best) { this.work(1.5, 'Espera recursos'); return; }
+    const isTree = trees.includes(best);
+    type = isTree ? 'wood' : 'stone';
+    best.users++;
+    const spot = best.pos.clone().setY(0).add(this.pos.clone().sub(best.pos).setY(0).setLength(isTree ? 1.3 : 2.2));
+    this.go(spot, isTree ? 'Va al bosque' : 'Va a la cantera');
+    this.act(() => { this.carry = type; this.face = best.pos; });
+    const per = WORK[type] / this.rate;
+    let acc = 0;
+    this.plan.push({
+      t: 'gather', status: isTree ? 'Talando madera' : 'Picando piedra',
+      tick: dt => {
+        acc += dt;
+        if (acc >= per) {
+          acc -= per;
+          if (isTree) { if (best.wood <= 0) return true; best.wood--; this.chop(best); }
+          this.amt++;
+        }
+        const need = this.money + this.amt * VALUE[type] >= market.price;
+        return this.amt >= CARRY[type] || (this.battery < this.buyAt && need && this.amt > 0);
+      },
+      end: () => { best.users--; this.face = null; },
+    });
+  }
+  install() { if (this.packed) { this.packed = false; this.battery = Math.min(100, this.battery + CHARGE); this.flash = 1; } }
+  crime(low, price) {
+    // venganza: quemar la casa de quien le robó o le quemó
+    const g = this.grudge;
+    if (g && g.alive && g.house.burning <= 0) {
+      if (Math.random() < .35 + this.greed * .6) {
+        this.grudge = null; this.cd = 45;
+        const spot = g.house.door.clone().lerp(g.house.pos, .35);
+        this.go(spot, `Va a quemar la casa de ${g.name}`);
+        this.work(3, `Prende fuego a la casa de ${g.name}`, () => { if (g.alive) ignite(g.house, this); });
+        this.face = g.house.pos;
+        return true;
+      }
+      this.cd = 15; this.grudge = Math.random() < .5 ? null : g; return false;
+    }
+    // robo: cuando le falta dinero
+    const broke = this.money < price && this.battery < this.buyAt + 20;
+    if (!broke) return false;
+    if (Math.random() > this.greed) { this.cd = 12; return false; }
+    const worth = o => o.money + o.sw * 3 + o.ss * 5;
+    const v = this.others().sort((a, b) => worth(b) - worth(a))[0];
+    if (!v || worth(v) < 8) { this.cd = 10; return false; }
+    this.cd = 40;
+    this.go(v.house.door, `Va a robar a ${v.name}`);
+    this.work(2.5, `Robando en casa de ${v.name}`, () => {
+      if (!v.alive) return;
+      this.crimes++;
+      if (v.pos.distanceTo(v.house.door) < 6) {
+        const fine = Math.min(this.money, 6); this.money -= fine; v.money += fine; v.grudge = this;
+        say(`${v.name} atrapó a ${this.name} robando y le quitó $${fine.toFixed(0)}`);
+        return;
+      }
+      const m = Math.min(v.money * .5, 30), w = Math.ceil(v.sw / 2), st = Math.ceil(v.ss / 2);
+      v.money -= m; this.money += m; v.sw -= w; v.ss -= st; this.sw += w; this.ss += st;
+      v.updStash(); this.updStash(); v.grudge = this;
+      say(`${this.name} le robó $${m.toFixed(0)}${w + st ? `, ${w} de madera y ${st} de piedra` : ''} a ${v.name}`);
+    });
+    return true;
+  }
+  fightFire() {
+    this.go(this.house.door, 'Corre a apagar su casa');
+    this.work(3.5, 'Apagando el fuego', () => { if (this.house.burning > 0) { this.house.burning = 0; say(`${this.name} apagó el fuego de su casa`); } });
+  }
+  chop(t) {
+    t.crown.scale.setScalar(.4 + .6 * t.wood / 8);
+    if (t.wood <= 0) { t.crown.visible = false; t.trunk.scale.y = .25; t.trunk.position.y = .4; t.regrow = 35; }
+  }
+  updStash() {
+    const s = this.house.stash; s.clear();
+    for (let k = 0; k < Math.min(this.sw, 10); k++) { const l = mesh(new THREE.CylinderGeometry(.2, .2, 1.8, 8), M.log, 0, .2 + Math.floor(k / 3) * .38, (k % 3) * .42 - .4, s); l.rotation.z = Math.PI / 2; }
+    for (let k = 0; k < Math.min(this.ss, 8); k++) mesh(new THREE.DodecahedronGeometry(.28), M.rock, 1.3 + (k % 2) * .5, .2 + Math.floor(k / 2) * .3, (k % 3) * .4 - .4, s);
+  }
+  die() {
+    this.alive = false; this.battery = 0; this.status = 'Sin batería: perdió';
+    for (const s of this.plan) if (s.end) s.end();
+    this.plan = []; this.amt = 0; this.carry = null; this.packed = false;
+    this.body.g.rotation.x = -Math.PI / 2; this.body.g.position.y = .3;
+    this.body.shirt.color.setHex(0x777777); this.body.tool.visible = false; this.lblTag.textContent = '';
+    this.house.win.emissiveIntensity = 0; this.house.lamp.intensity = 0;
+    say(`${this.name} se quedó sin batería y perdió`);
+  }
+  update(dt) {
+    if (!this.alive) return;
+    if (!this.plan.length) this.decide();
+    const s = this.plan[0], b = this.body;
+    this.status = s.status || this.status;
+    let moving = false, working = false;
+    if (s.t === 'go') {
+      this.face = null;
+      const d = s.p.clone().sub(this.pos); d.y = 0;
+      const dist = d.length(), stepLen = this.speed * dt;
+      if (dist <= stepLen) { this.pos.copy(s.p); this.plan.shift(); }
+      else { this.pos.addScaledVector(d.normalize(), stepLen); b.g.rotation.y = Math.atan2(d.x, d.z); moving = true; }
+    } else if (s.t === 'act') { s.fn(); this.plan.shift(); }
+    else if (s.t === 'work') { s.d -= dt; working = true; if (s.d <= 0) { s.fn && s.fn(); this.plan.shift(); } }
+    else if (s.t === 'gather') { working = true; if (s.tick(dt)) { s.end(); this.plan.shift(); } }
+    if (this.face) b.g.rotation.y = Math.atan2(this.face.x - this.pos.x, this.face.z - this.pos.z);
+    // animación
+    this.walk += dt * (moving ? this.speed * 2.6 : 0);
+    const sw = moving ? Math.sin(this.walk) * .7 : 0;
+    b.legs[0].rotation.x = sw; b.legs[1].rotation.x = -sw;
+    b.arms[0].rotation.x = -sw * .8;
+    b.tool.visible = working && !!this.carry;
+    b.arms[1].rotation.x = working ? -1.6 + Math.sin(sim.time * 11) * .9 : sw * .8;
+    b.logs.visible = this.carry === 'wood' && this.amt > 0 && !working;
+    b.stones.visible = this.carry === 'stone' && this.amt > 0 && !working;
+    const st = this.status;
+    this.lblTag.textContent = /Robando|robar/.test(st) ? 'ladrón' : /fuego a|quemar/.test(st) ? 'incendiario' : /apagar|Apagando/.test(st) ? 'apagando' : '';
+  }
+}
+
+function ignite(h, by) {
+  const owner = agents[h.i];
+  h.burning = 16; h.burnBy = by; h.fire.visible = true;
+  owner.battery -= 25;
+  for (const l of h.logs) l.material = M.burnt;
+  const lost = [];
+  if (owner.level) lost.push(owner.level === 2 ? 'el porche y el panel solar' : 'el porche');
+  if (owner.sw + owner.ss) lost.push('su material guardado');
+  owner.level = 0; owner.sw = 0; owner.ss = 0; owner.updStash();
+  h.porch.visible = false; h.solar.visible = false;
+  owner.grudge = by;
+  say(`${by.name} quemó la casa de ${owner.name}${lost.length ? ': perdió ' + lost.join(' y ') : ''}`);
+  if (owner.alive) { owner.interrupt(); owner.fightFire(); }
+}
+
+// ---------- Estado de la simulación ----------
+const sim = { time: DAY * 0.02, speed: +(qs.get('speed') || 1), paused: true, over: false, crime: qs.get('crime') !== '0', lastDay: 1, helps: 3, follow: null };
+const agents = DEFS.map((d, i) => new Agent(i, d));
+houses.forEach((h, i) => path(h.door, h.door.clone().lerp(market.pos, .02)));
+
+// ---------- UI ----------
+const side = document.getElementById('side');
+side.innerHTML = agents.map(a => `
+  <div class="card panel" data-i="${a.i}" tabindex="0">
+    <div class="row"><span class="dot" style="background:#${a.color.toString(16).padStart(6, '0')}"></span><h3>${a.name}</h3><button class="help" data-h="${a.i}">+$10</button></div>
+    <div class="bar"><i></i></div>
+    <div class="st"></div>
+    <div class="inv"></div>
+  </div>`).join('');
+const cards = [...side.querySelectorAll('.card')];
+side.addEventListener('click', e => {
+  const h = e.target.closest('[data-h]');
+  if (h) {
+    const a = agents[+h.dataset.h];
+    if (sim.helps > 0 && a.alive && !sim.over) { a.money += 10; sim.helps--; say(`Le diste $10 a ${a.name} (quedan ${sim.helps} ayudas)`); }
+    e.stopPropagation(); return;
+  }
+  const c = e.target.closest('.card'); if (!c) return;
+  const a = agents[+c.dataset.i];
+  sim.follow = sim.follow === a ? null : a;
+});
+const batColor = v => v > 50 ? '#57c84d' : v > 25 ? '#f2a531' : '#e2493b';
+function updateUI() {
+  const d = Math.floor(sim.time / DAY) + 1, p = (sim.time % DAY) / DAY, hr = (6 + p * 24) % 24;
+  document.getElementById('day').textContent = `Día ${Math.min(d, GOAL_DAYS)} de ${GOAL_DAYS}`;
+  document.getElementById('clock').textContent = `${String(Math.floor(hr)).padStart(2, '0')}:${String(Math.floor(hr % 1 * 60)).padStart(2, '0')} · ${p < .5 ? 'día' : 'noche'}`;
+  document.getElementById('price').textContent = `$${market.price.toFixed(0)}`;
+  document.getElementById('alive').textContent = `${agents.filter(a => a.alive).length} / 5`;
+  market.label.textContent = `Mercado · batería $${market.price.toFixed(0)}`;
+  agents.forEach((a, i) => {
+    const c = cards[i], v = Math.max(0, a.battery);
+    c.classList.toggle('dead', !a.alive); c.classList.toggle('sel', sim.follow === a);
+    const bar = c.querySelector('.bar i'); bar.style.width = v + '%'; bar.style.background = batColor(v);
+    c.querySelector('.st').textContent = a.alive ? `${Math.round(v)}% · ${a.status}${a.house.burning > 0 ? ' · ¡casa en llamas!' : ''}${a.grudge && a.grudge.alive ? ` · rencor con ${a.grudge.name}` : ''}` : 'Perdió: batería en 0';
+    const lv = ['casa básica', 'con porche', 'con panel solar'][a.level];
+    c.querySelector('.inv').innerHTML = `<span><b>$${a.money.toFixed(0)}</b></span><span>Madera <b>${a.sw}</b></span><span>Piedra <b>${a.ss}</b></span><span>${lv}</span>${a.amt ? `<span>carga ${a.amt} ${a.carry === 'wood' ? 'madera' : 'piedra'}</span>` : ''}`;
+    c.querySelector('.help').disabled = !sim.helps || !a.alive || sim.over;
+    a.lblBar.style.width = v + '%'; a.lblBar.style.background = batColor(v);
+  });
+}
+document.querySelectorAll('[data-sp]').forEach(b => b.addEventListener('click', () => {
+  sim.speed = +b.dataset.sp; document.querySelectorAll('[data-sp]').forEach(x => x.classList.toggle('on', x === b));
+}));
+const pauseBtn = document.getElementById('pause');
+pauseBtn.addEventListener('click', () => { if (sim.over) return; sim.paused = !sim.paused; pauseBtn.textContent = sim.paused ? 'Seguir' : 'Pausa'; pauseBtn.classList.toggle('on', sim.paused); });
+const crimeBtn = document.getElementById('crime');
+if (!sim.crime) { crimeBtn.textContent = 'Robos y fuego: no'; crimeBtn.classList.remove('on'); crimeBtn.setAttribute('aria-pressed', false); }
+crimeBtn.addEventListener('click', () => { sim.crime = !sim.crime; crimeBtn.textContent = `Robos y fuego: ${sim.crime ? 'sí' : 'no'}`; crimeBtn.classList.toggle('on', sim.crime); crimeBtn.setAttribute('aria-pressed', sim.crime); say(sim.crime ? 'Se permiten robos e incendios' : 'El pueblo prohíbe robos e incendios'); });
+const reload = () => location.reload();
+document.getElementById('restart').addEventListener('click', reload);
+document.getElementById('again').addEventListener('click', reload);
+document.getElementById('start').addEventListener('click', () => { document.getElementById('intro').style.display = 'none'; sim.paused = false; say('¡Empieza el día! Todos salen a trabajar'); });
+addEventListener('keydown', e => { if (e.key === 'Escape') sim.follow = null; if (e.key === ' ' && e.target === document.body) { e.preventDefault(); pauseBtn.click(); } });
+
+function endGame(win) {
+  sim.over = true;
+  const alive = agents.filter(a => a.alive);
+  document.getElementById('oT').textContent = win ? '¡El pueblo resistió!' : 'Todos perdieron';
+  document.getElementById('oP').textContent = win
+    ? `Sobrevivieron ${alive.length} de 5 agentes los ${GOAL_DAYS} días: ${alive.map(a => a.name).join(', ')}. Se vendieron ${market.sold} baterías.`
+    : `Las cinco casas se quedaron sin batería en el día ${Math.floor(sim.time / DAY) + 1}. Se vendieron ${market.sold} baterías.`;
+  document.getElementById('over').style.display = 'grid';
+}
+
+// ---------- Bucle ----------
+function step(dt) {
+  sim.time += dt;
+  const p = (sim.time % DAY) / DAY, isDay = p < .5;
+  const d = Math.floor(sim.time / DAY) + 1;
+  if (d !== sim.lastDay) {
+    sim.lastDay = d;
+    if (d > GOAL_DAYS) { endGame(true); return; }
+    market.price += 1; say(`Amanece el día ${d}. La batería sube a $${market.price.toFixed(0)}`);
+  }
+  for (const a of agents) {
+    if (!a.alive) continue;
+    let drain = DRAIN * (isDay ? 1 : NIGHT_MULT) * (a.level >= 1 ? .78 : 1);
+    if (a.level >= 2 && isDay) drain -= .55;
+    if (a.house.burning > 0) drain += 2.2;
+    a.cd -= dt;
+    a.battery = Math.min(100, a.battery - drain * dt);
+    if (a.battery <= 0) a.die(); else a.update(dt);
+  }
+  for (const h of houses) if (h.burning > 0 && (h.burning -= dt) <= 0) h.burning = 0;
+  for (const t of trees) if (t.regrow > 0 && (t.regrow -= dt) <= 0) { t.wood = 8; t.crown.visible = true; t.crown.scale.setScalar(1); t.trunk.scale.y = 1; t.trunk.position.y = 1.5; }
+  if (agents.every(a => !a.alive)) endGame(false);
+}
+function visuals(dt) {
+  const p = (sim.time % DAY) / DAY, a = p * Math.PI * 2, h = Math.sin(a);
+  sun.position.set(Math.cos(a) * 90, Math.max(h, -.2) * 90, 35);
+  const light = THREE.MathUtils.clamp(h * 3 + .2, 0, 1), dusk = Math.max(0, 1 - Math.abs(h) * 4) * .7;
+  sun.intensity = 2.4 * light; moon.intensity = .55 * (1 - light);
+  hemi.intensity = .25 + .75 * light;
+  scene.background.copy(NIGHT_SKY).lerp(DAY_SKY, light).lerp(DUSK, dusk * (light > 0 ? 1 : .3));
+  scene.fog.color.copy(scene.background);
+  for (const ag of agents) {
+    const hs = ag.house, v = Math.max(0, ag.battery) / 100;
+    hs.fill.scale.y = Math.max(.001, v);
+    hs.fillMat.color.set(batColor(v * 100)); hs.fillMat.emissive.set(batColor(v * 100));
+    const on = ag.alive && light < .5;
+    hs.win.emissiveIntensity = on ? 1.6 : (ag.alive ? .15 : 0);
+    hs.lamp.intensity = on ? 9 : 0;
+    if (ag.flash > 0) { ag.flash -= dt; hs.fillMat.emissiveIntensity = .6 + ag.flash * 3; }
+    hs.fire.visible = hs.burning > 0;
+    if (hs.fire.visible) {
+      const tt = performance.now() / 1000;
+      for (const f of hs.flames) { const k = .75 + .35 * Math.sin(tt * 9 + f.userData.ph) + .15 * Math.sin(tt * 23 + f.userData.ph); f.scale.set(f.userData.b.x * (1.1 - k * .2), f.userData.b.y * k, f.userData.b.z * (1.1 - k * .2)); }
+      for (const m of hs.smoke) { m.userData.t = (m.userData.t + dt * .25) % 1; const u = m.userData.t; m.position.y = hs.top + 2 + u * 9; m.scale.setScalar(.6 + u * 1.8); }
+      hs.fireLight.intensity = 60 + Math.sin(tt * 17) * 20;
+    }
+  }
+  if (sim.follow) {
+    const tgt = sim.follow.pos.clone().setY(1.5), delta = tgt.sub(controls.target).multiplyScalar(.08);
+    controls.target.add(delta); camera.position.add(delta);
+  }
+}
+const clock = new THREE.Clock();
+let uiT = 0;
+function frame() {
+  const dt = Math.min(clock.getDelta(), .1);
+  if (!sim.paused && !sim.over) {
+    let rem = dt * sim.speed;
+    while (rem > 0 && !sim.over) { const s = Math.min(rem, .05); step(s); rem -= s; }
+  }
+  visuals(dt);
+  if ((uiT += dt) > .15) { uiT = 0; updateUI(); }
+  controls.update();
+  renderer.render(scene, camera);
+  labels.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); labels.setSize(innerWidth, innerHeight);
+});
+updateUI();
+document.getElementById('log').innerHTML = '<p>Pulsa Empezar para abrir el pueblo</p>';
+if (qs.has('auto')) document.getElementById('start').click();
+frame();
+}
+</script>
+</body>
+</html>
