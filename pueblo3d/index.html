@@ -45,6 +45,14 @@ button:disabled{opacity:.45;cursor:default}
 .help{min-height:32px;padding:2px 8px;font-size:13px}
 #log{position:fixed;left:10px;bottom:10px;width:330px;padding:8px 12px;font-size:14px;z-index:4;max-height:170px;overflow:hidden}
 #log p{margin:2px 0}
+#chat{position:fixed;left:10px;bottom:192px;width:330px;padding:8px 12px;font-size:14px;z-index:4;max-height:200px;overflow:hidden}
+#chat h4{margin:0 0 4px;font-size:15px;color:var(--wood)}
+#chat p{margin:2px 0;line-height:1.3}
+#chat b{font-weight:700}
+.lbl .bub{display:none;position:absolute;bottom:100%;left:50%;transform:translate(-50%,-6px);background:#fff;color:#2b1a0e;text-shadow:none;font:600 12px Fredoka,system-ui,sans-serif;padding:4px 8px;border-radius:10px;border:2px solid #2b1a0e;max-width:190px;white-space:normal;width:max-content}
+.lbl .bub::after{content:'';position:absolute;top:100%;left:50%;margin-left:-5px;border:5px solid transparent;border-top-color:#2b1a0e}
+.lbl .bub.on{display:block}
+.lbl{position:relative}
 #log p:first-child{font-weight:600}
 .lbl{font:600 12px Fredoka,system-ui,sans-serif;color:#fff;text-align:center;text-shadow:0 1px 2px #000;pointer-events:none;white-space:nowrap}
 .lbl .mb{width:46px;height:6px;margin:2px auto 0;background:#0008;border-radius:3px;overflow:hidden;border:1px solid #000}
@@ -64,7 +72,7 @@ button:disabled{opacity:.45;cursor:default}
   #top h1{font-size:18px}
   #side{top:auto;bottom:8px;left:8px;right:8px;width:auto;flex-direction:row;overflow-x:auto;max-height:none}
   .card{min-width:200px}
-  #log{display:none}
+  #log,#chat{display:none}
 }
 </style>
 <script type="importmap">
@@ -90,6 +98,7 @@ button:disabled{opacity:.45;cursor:default}
 </div>
 
 <div id="side"></div>
+<div id="chat" class="panel"><h4>Chat del pueblo</h4><div id="chatL"><p>Todavía nadie ha hablado.</p></div></div>
 <div id="log" class="panel"><p>Cargando el pueblo…</p></div>
 
 <div id="intro">
@@ -103,6 +112,7 @@ button:disabled{opacity:.45;cursor:default}
       <li>Ahorrando madera y piedra mejoran la casa: porche aislado y panel solar.</li>
       <li>Los agentes codiciosos <b>roban</b> dinero y material al más rico. Si el dueño está en casa, lo atrapa.</li>
       <li>Quien fue robado guarda rencor y puede <b>quemar la casa</b> del ladrón: pierde batería, mejoras y material, y corre a apagar el fuego.</li>
+      <li>Los agentes <b>hablan</b> cuando se cruzan: se piden préstamos, se avisan de quién es ladrón y piden ayuda para apagar incendios. Con cada cosa ganan o pierden confianza.</li>
       <li>El precio de la batería sube con cada compra y cada día. Tienes 3 ayudas de $10.</li>
     </ul>
     <button id="start" class="on">Empezar</button>
@@ -434,8 +444,9 @@ class Agent {
     this.body = person(def.color);
     this.body.g.position.copy(this.house.door).add(new THREE.Vector3(rand(-1, 1), 0, rand(-1, 1)));
     scene.add(this.body.g);
-    this.lbl = label(`${def.name}<div class="mb"><i></i></div><div class="tag"></div>`, 'lbl', this.body.g, 2.7);
+    this.lbl = label(`${def.name}<div class="mb"><i></i></div><div class="tag"></div><div class="bub"></div>`, 'lbl', this.body.g, 2.7);
     this.lblBar = this.lbl.querySelector('i'); this.lblTag = this.lbl.querySelector('.tag');
+    this.bub = this.lbl.querySelector('.bub'); this.bubT = 0; this.chatCd = rand(2, 6); this.trust = {}; this.debt = {};
     this.house.fillMat.color.setHex(0x57c84d);
   }
   get pos() { return this.body.g.position; }
@@ -543,14 +554,18 @@ class Agent {
     if (!broke) return false;
     if (Math.random() > this.greed) { this.cd = 12; return false; }
     const worth = o => o.money + o.sw * 3 + o.ss * 5;
-    const v = this.others().sort((a, b) => worth(b) - worth(a))[0];
+    const v = this.others().filter(o => this.trust[o.name] < .75).sort((a, b) => worth(b) * (1.3 - this.trust[b.name]) - worth(a) * (1.3 - this.trust[a.name]))[0];
     if (!v || worth(v) < 8) { this.cd = 10; return false; }
     this.cd = 40;
     this.go(v.house.door, `Va a robar a ${v.name}`);
     this.work(2.5, `Robando en casa de ${v.name}`, () => {
       if (!v.alive) return;
       this.crimes++;
-      if (v.pos.distanceTo(v.house.door) < 6) {
+      const locked = v.trust[this.name] < .25 && Math.random() < .4;
+      if (v.pos.distanceTo(v.house.door) < 6 || locked) {
+        v.trust[this.name] = 0; this.trust[v.name] = Math.max(0, this.trust[v.name] - .2);
+        if (locked) { v.grudge = this; say(`${this.name} intentó robarle a ${v.name}, pero la puerta estaba cerrada con llave`); this.speak('Cerrado... qué mala suerte'); return; }
+        v.speak(`¡Te vi, ${this.name}! Devuelve eso`);
         const fine = Math.min(this.money, 6); this.money -= fine; v.money += fine; v.grudge = this;
         say(`${v.name} atrapó a ${this.name} robando y le quitó $${fine.toFixed(0)}`);
         return;
@@ -558,6 +573,7 @@ class Agent {
       const m = Math.min(v.money * .5, 30), w = Math.ceil(v.sw / 2), st = Math.ceil(v.ss / 2);
       v.money -= m; this.money += m; v.sw -= w; v.ss -= st; this.sw += w; this.ss += st;
       v.updStash(); this.updStash(); v.grudge = this;
+      v.trust[this.name] = 0; shout(v, this, `¡Me robaron! Fue ${this.name}`, .15);
       say(`${this.name} le robó $${m.toFixed(0)}${w + st ? `, ${w} de madera y ${st} de piedra` : ''} a ${v.name}`);
     });
     return true;
@@ -626,12 +642,103 @@ function ignite(h, by) {
   h.porch.visible = false; h.solar.visible = false;
   owner.grudge = by;
   say(`${by.name} quemó la casa de ${owner.name}${lost.length ? ': perdió ' + lost.join(' y ') : ''}`);
-  if (owner.alive) { owner.interrupt(); owner.fightFire(); }
+  if (owner.alive) {
+    owner.interrupt(); owner.fightFire();
+    shout(owner, by, `¡Fuego! ${by.name} quemó mi casa, ¡ayuda!`, .2);
+    for (const f of agents) {
+      if (f === owner || f === by || !f.alive || f.trust[owner.name] < .6 || f.house.burning > 0 || f.battery < 30) continue;
+      if (f.pos.distanceTo(h.pos) > 35) continue;
+      sim.talk.push({ a: f, text: `¡Voy, ${owner.name}!`, at: sim.time + .8 });
+      f.interrupt();
+      f.go(h.door.clone().add(new THREE.Vector3(rand(-1.5, 1.5), 0, rand(-1.5, 1.5))), `Ayuda a ${owner.name} con el fuego`);
+      f.work(2.5, `Ayuda a ${owner.name} con el fuego`, () => {
+        if (h.burning > 0) { h.burning = Math.max(0, h.burning - 8); owner.trust[f.name] = Math.min(1, owner.trust[f.name] + .25); say(`${f.name} ayudó a ${owner.name} a apagar el fuego`); }
+      });
+    }
+  }
 }
 
 // ---------- Estado de la simulación ----------
 const sim = { time: DAY * 0.02, speed: +(qs.get('speed') || 1), paused: true, over: false, crime: qs.get('crime') !== '0', lastDay: 1, helps: 3, follow: null };
 const agents = DEFS.map((d, i) => new Agent(i, d));
+for (const a of agents) for (const b of agents) if (a !== b) { a.trust[b.name] = +rand(.35, .65).toFixed(2); a.debt[b.name] = 0; }
+sim.talk = [];
+const chat = [];
+const hex = a => '#' + a.color.toString(16).padStart(6, '0');
+Agent.prototype.speak = function (text) {
+  if (!this.alive) return;
+  this.bub.textContent = text; this.bub.classList.add('on'); this.bubT = 3.2;
+  chat.unshift(`<b style="color:${hex(this)}">${this.name}:</b> ${text}`); chat.length = Math.min(chat.length, 9);
+  document.getElementById('chatL').innerHTML = chat.map(m => `<p>${m}</p>`).join('');
+};
+function reply(a, text, delay = 1.1) { sim.talk.push({ a, text, at: sim.time + delay }); }
+function shout(from, about, text, hit) {
+  from.speak(text);
+  for (const o of agents) if (o !== from && o !== about && o.alive) o.trust[about.name] = Math.max(0, o.trust[about.name] - hit);
+}
+const SMALL = [
+  a => [`La batería ya está a $${market.price.toFixed(0)}`, 'Pues hay que trabajar más'],
+  a => [a.carry === 'wood' ? 'El bosque está lleno hoy' : 'En la cantera hay buena piedra', 'Gracias, luego paso'],
+  a => [a.battery > 60 ? 'Mi casa va bien de batería' : 'Mi batería se acaba rápido', a.battery > 60 ? 'Qué suerte' : 'Ánimo, ya saldrás'],
+  a => ['¿Cómo va todo?', 'Cansado, pero vivo'],
+  a => [(sim.time % DAY) / DAY < .5 ? '¡Buenos días!' : 'De noche se gasta mucho', (sim.time % DAY) / DAY < .5 ? '¡Buenos días!' : 'Sí, hay que darse prisa'],
+];
+function converse(a, b) {
+  const p = market.price;
+  const needOf = x => x.money < p && x.battery < x.buyAt + 15;
+  const [n, o] = needOf(a) ? [a, b] : needOf(b) ? [b, a] : [null, null];
+  // devolver deudas
+  for (const [x, y] of [[a, b], [b, a]]) {
+    if (x.debt[y.name] > 0 && x.money >= p + x.debt[y.name]) {
+      const m = x.debt[y.name]; x.money -= m; y.money += m; x.debt[y.name] = 0;
+      y.trust[x.name] = Math.min(1, y.trust[x.name] + .2);
+      x.speak(`${y.name}, aquí tienes tus $${m}`); reply(y, '¡Gracias! Eres de fiar');
+      say(`${x.name} le devolvió $${m} a ${y.name}`); return;
+    }
+  }
+  if (n) {
+    n.speak(`${o.name}, ¿me prestas $10? Me quedo sin batería`);
+    if (o.money >= p + 10 && o.trust[n.name] >= .4 && n.debt[o.name] < 20) {
+      o.money -= 10; n.money += 10; n.debt[o.name] += 10;
+      n.trust[o.name] = Math.min(1, n.trust[o.name] + .2); o.trust[n.name] = Math.max(0, o.trust[n.name] - .03);
+      reply(o, 'Toma $10, devuélvemelos cuando puedas');
+      say(`${o.name} le prestó $10 a ${n.name}`);
+    } else {
+      reply(o, o.trust[n.name] < .4 ? 'No me fío de ti' : 'No puedo, voy justo');
+      n.trust[o.name] = Math.max(0, n.trust[o.name] - .05);
+    }
+    return;
+  }
+  // chisme: avisar de un ladrón
+  for (const [x, y] of [[a, b], [b, a]]) {
+    const bad = agents.find(t => t !== x && t !== y && t.alive && x.trust[t.name] < .3 && y.trust[t.name] > .3);
+    if (bad && x.trust[y.name] > .35) {
+      x.speak(`Cuidado con ${bad.name}, no es de fiar`);
+      y.trust[bad.name] = Math.max(0, y.trust[bad.name] - .12); y.trust[x.name] = Math.min(1, y.trust[x.name] + .05);
+      reply(y, 'Gracias por avisar, cerraré con llave'); return;
+    }
+  }
+  // amenaza al que le hizo daño
+  if (a.grudge === b || b.grudge === a) {
+    const [x, y] = a.grudge === b ? [a, b] : [b, a];
+    x.speak(`Me las vas a pagar, ${y.name}`); reply(y, Math.random() < .5 ? 'Era solo un préstamo...' : 'No te tengo miedo'); return;
+  }
+  const [l1, l2] = pick(SMALL)(a);
+  a.speak(l1); reply(b, l2);
+  a.trust[b.name] = Math.min(1, a.trust[b.name] + .03); b.trust[a.name] = Math.min(1, b.trust[a.name] + .03);
+}
+function talk(dt) {
+  for (const t of sim.talk) if (t.at <= sim.time) { t.a.speak(t.text); t.done = true; }
+  sim.talk = sim.talk.filter(t => !t.done);
+  const al = agents.filter(a => a.alive);
+  for (const a of al) a.chatCd -= dt;
+  for (let i = 0; i < al.length; i++) for (let j = i + 1; j < al.length; j++) {
+    const a = al[i], b = al[j];
+    if (a.chatCd > 0 || b.chatCd > 0 || a.pos.distanceTo(b.pos) > 5) continue;
+    a.chatCd = rand(12, 20); b.chatCd = rand(12, 20);
+    converse(a, b);
+  }
+}
 houses.forEach((h, i) => path(h.door, h.door.clone().lerp(market.pos, .02)));
 
 // ---------- UI ----------
@@ -669,7 +776,9 @@ function updateUI() {
     const bar = c.querySelector('.bar i'); bar.style.width = v + '%'; bar.style.background = batColor(v);
     c.querySelector('.st').textContent = a.alive ? `${Math.round(v)}% · ${a.status}${a.house.burning > 0 ? ' · ¡casa en llamas!' : ''}${a.grudge && a.grudge.alive ? ` · rencor con ${a.grudge.name}` : ''}` : 'Perdió: batería en 0';
     const lv = ['casa básica', 'con porche', 'con panel solar'][a.level];
-    c.querySelector('.inv').innerHTML = `<span><b>$${a.money.toFixed(0)}</b></span><span>Madera <b>${a.sw}</b></span><span>Piedra <b>${a.ss}</b></span><span>${lv}</span>${a.amt ? `<span>carga ${a.amt} ${a.carry === 'wood' ? 'madera' : 'piedra'}</span>` : ''}`;
+    const tr = Object.entries(a.trust).filter(([n]) => agents.find(x => x.name === n).alive).sort((x, y) => y[1] - x[1]);
+    const rel = a.alive && tr.length ? `<span>Confía en <b>${tr[0][0]}</b></span>${tr.at(-1)[1] < .3 ? `<span>Desconfía de <b>${tr.at(-1)[0]}</b></span>` : ''}${Object.entries(a.debt).filter(([, v]) => v > 0).map(([n, v]) => `<span>Debe $${v} a ${n}</span>`).join('')}` : '';
+    c.querySelector('.inv').innerHTML = `<span><b>$${a.money.toFixed(0)}</b></span><span>Madera <b>${a.sw}</b></span><span>Piedra <b>${a.ss}</b></span><span>${lv}</span>${a.amt ? `<span>carga ${a.amt} ${a.carry === 'wood' ? 'madera' : 'piedra'}</span>` : ''}` + rel;
     c.querySelector('.help').disabled = !sim.helps || !a.alive || sim.over;
     a.lblBar.style.width = v + '%'; a.lblBar.style.background = batColor(v);
   });
@@ -719,6 +828,7 @@ function step(dt) {
   }
   for (const h of houses) if (h.burning > 0 && (h.burning -= dt) <= 0) h.burning = 0;
   for (const t of trees) if (t.regrow > 0 && (t.regrow -= dt) <= 0) { t.wood = 8; t.crown.visible = true; t.crown.scale.setScalar(1); t.trunk.scale.y = 1; t.trunk.position.y = 1.5; }
+  talk(dt);
   if (agents.every(a => !a.alive)) endGame(false);
 }
 function visuals(dt) {
@@ -736,6 +846,8 @@ function visuals(dt) {
     const on = ag.alive && light < .5;
     hs.win.emissiveIntensity = on ? 1.6 : (ag.alive ? .15 : 0);
     hs.lamp.intensity = on ? 9 : 0;
+    if (ag.bubT > 0 && (ag.bubT -= dt * Math.max(1, sim.speed / 2)) <= 0) ag.bub.classList.remove('on');
+    if (!ag.alive) ag.bub.classList.remove('on');
     if (ag.flash > 0) { ag.flash -= dt; hs.fillMat.emissiveIntensity = .6 + ag.flash * 3; }
     hs.fire.visible = hs.burning > 0;
     if (hs.fire.visible) {
