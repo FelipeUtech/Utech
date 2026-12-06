@@ -36,6 +36,11 @@
   .lv .tag{font-size:11px;font-weight:700;padding:1px 5px;border-radius:4px;color:#222}
   .lv .st{color:#ffe14d;font-size:14px;letter-spacing:1px}
   details summary{cursor:pointer;font-weight:700;margin:8px 0}
+  .rb{width:44px;height:44px;border-radius:50%;font-size:20px;background:rgba(0,0,0,.5);padding:0}
+  #camCtl{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:2;display:flex;flex-direction:column;gap:8px}
+  .form label{display:block;text-align:left;margin:10px 0;font-weight:700;font-size:14px}
+  .form input,.form select{display:block;width:100%;font-size:16px;padding:10px;border-radius:8px;border:1px solid #ffffff55;background:#0e2f1a;color:#fff;margin-top:4px;box-sizing:border-box}
+  .sum{font-size:13px;opacity:.9;margin-bottom:4px}
   #err{display:none;position:fixed;inset:0;z-index:9;background:#0b3d1e;padding:30px;font-size:16px}
 </style>
 </head>
@@ -53,6 +58,7 @@
 </div>
 <div id="vig" style="position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.38) 100%)"></div>
 <div id="labels"></div>
+<div id="camCtl"><button class="btn rb" id="rotR" title="Girar la cámara a la derecha">↻</button><button class="btn rb" id="rot0" title="Cámara normal" style="font-size:14px">⊙</button><button class="btn rb" id="rotL" title="Girar la cámara a la izquierda">↺</button></div>
 <div id="info">Elige un modo para empezar</div>
 <div id="toast"></div>
 <div id="err">No se pudo cargar el motor 3D. Revisa tu conexión a internet y recarga la página.</div>
@@ -61,7 +67,8 @@
   <div class="card">
     <h1>⚽ Fútbol por Turnos 3D</h1>
     <div style="font-size:13px;opacity:.85">Nadie se mueve hasta que juegas. Todo se hace trazando líneas con el dedo sobre la cancha.</div>
-    <div class="row"><button class="big" id="playMatch">Partido 7 vs 7</button><button class="big alt" id="playLevels">20 Niveles</button></div>
+    <button class="big" id="playCareer">⭐ Modo Carrera</button>
+    <div class="row"><button class="big alt" id="playMatch">Partido 7 vs 7</button><button class="big alt" id="playLevels">20 Niveles</button></div>
     <details open>
       <summary>Cómo se juega</summary>
       <ul>
@@ -75,6 +82,7 @@
         <li><b>Tiro</b>: traza hasta dentro de la portería. La <span style="color:#ff6b6b">zona roja</span> es lo que alcanza el portero.</li>
         <li>Defendiendo (en partido): traza una <b>carrerita</b> con uno de tus jugadores, o pulsa «Pasar».</li>
         <li><b>Estrellas de ayuda</b>: una ★ grande sobre un compañero dice <b>«¡Pásasela!»</b>; un blanco dentro del arco dice <b>«¡Marca aquí!»</b>. Si sigues la pista ganas estrellas (+1 por el pase, +2 por el gol en el blanco).</li>
+        <li><b>↻ ↺</b> giran la cámara alrededor de la jugada (tres toques a ↻ = mirar desde la derecha); <b>⊙</b> la regresa.</li>
         <li>🎥 cambia la cámara: <b>Estrella</b> (detrás de tu jugador), <b>TV</b> (de lado, como en las transmisiones; mejor con el celular horizontal), <b>detrás</b> o <b>completa</b>.</li>
       </ul>
     </details>
@@ -139,7 +147,7 @@ const LEVELS = [
   { n: 'Triangulación', c: 'Ocasión', d: 'Toca y toca: busca el pase limpio entre las líneas.', t: 5, par: 3, A: [['MED', 30, 62], ['MED', 56, 52], ['DEL', 44, 34]], B: [['DEF', 38, 28], ['DEF', 60, 28], ['MED', 46, 46]] },
   { n: 'Córner', c: 'Ocasión', d: 'Saque de esquina: centro con curva al área y remata.', t: 2, par: 1, A: [['MED', 98, 2], ['DEL', 45, 15], ['DEL', 58, 19]], B: [['DEF', 47, 10], ['DEF', 60, 12]] },
   { n: 'Por la banda', c: 'Ocasión', d: 'Desborda por la derecha y busca a tus delanteros.', t: 5, par: 3, A: [['DEL', 86, 62], ['MED', 55, 46], ['DEL', 38, 30]], B: [['DEF', 76, 50], ['DEF', 52, 24], ['DEF', 34, 26]] },
-  { n: 'Mano a mano', c: 'Ocasión', d: 'El portero sale a cerrarte. Regátealo o defínele por un lado.', t: 3, par: 1, A: [['DEL', 50, 42]], B: [['POR', 50, 16]] },
+  { n: 'Mano a mano', c: 'Ocasión', keeperOut: true, d: 'El portero sale a cerrarte. Regátealo o defínele por un lado.', t: 3, par: 1, A: [['DEL', 50, 42]], B: [['POR', 50, 16]] },
   { n: 'Volea', c: 'Ocasión', d: 'Pase medio (al pecho) a tu delantero: en este nivel la volea sale el 50 % de las veces.', t: 3, par: 1, A: [['MED', 80, 52], ['DEL', 48, 20]], B: [['DEF', 40, 17]], acro: { pecho: .5 } },
   { n: '3 contra 3', c: 'Ocasión', d: 'Igualdad numérica. Mueve el balón hasta encontrar el hueco.', t: 6, par: 3, A: [['MED', 50, 72], ['DEL', 30, 52], ['DEL', 70, 52]], B: [['DEF', 35, 36], ['DEF', 65, 36], ['MED', 50, 56]] },
   { n: 'La muralla', c: 'Ocasión', d: 'Tres defensas en línea. Ábrete por fuera o pásala por encima.', t: 3, par: 2, A: [['MED', 50, 34], ['DEL', 28, 22], ['DEL', 72, 22]], B: [['DEF', 44, 23], ['DEF', 50, 23], ['DEF', 56, 23]] },
@@ -178,8 +186,10 @@ let hint = null, hintStars = 0, lastTouch = null;
 try { hintStars = +localStorage.getItem('futbolTurnosHintStars') || 0; } catch (e) {}
 let drawing = null, preview = null, camMode = 'tv', mode = 'match', lvl = 0, goalFlag = null, lastToast = '';
 const gk = team => players.find(p => p.team === team && p.r === 'POR');
-const L = () => LEVELS[lvl];
-const acroP = h => (mode === 'level' && L().acro && L().acro[h] != null) ? L().acro[h] : (ACRO_DEF[h] || 0);
+let curScen = LEVELS[0], passCount = 0, lastShotX = null;
+const L = () => curScen;
+const inScen = () => mode === 'level' || mode === 'career';
+const acroP = h => (inScen() && L().acro && L().acro[h] != null) ? L().acro[h] : (ACRO_DEF[h] || 0);
 const mkP = (team, r, x, y) => ({ team, r, x, y, bx: x, by: y, lift: 0, rx: 0, rz: 0, face: null });
 
 function setPlayers(list) { players = list; rebuildMeshes(); }
@@ -190,11 +200,13 @@ function kickoff(team) {
   const k = players.find(p => p.team === team && p.r === 'DEL');
   k.x = 50; k.y = team === 'A' ? 77 : 73;
   holder = k; ball.h = 0;
+  if (carMatch) me = k;
   whistle(1);
 }
-function loadLevel(i) {
-  lvl = i; mode = 'level'; goalFlag = null; anims = [];
-  const lv = L(); turns = lv.t; score = { A: 0, B: 0 };
+function loadLevel(i) { lvl = i; loadScenario(LEVELS[i], 'level'); }
+function loadScenario(sc, m) {
+  curScen = sc; mode = m; goalFlag = null; anims = []; passCount = 0; lastShotX = null;
+  const lv = sc; turns = lv.t; score = { A: 0, B: 0 };
   if (lv.final) { kickoff('A'); }
   else {
     const list = lv.A.map(a => mkP('A', ...a));
@@ -290,9 +302,9 @@ function toast(txt, col = '#fff', ms = 1100) {
 }
 function setInfo(t) { $('info').innerHTML = '<span>' + t + '</span>'; }
 function hud() {
-  $('score').innerHTML = mode === 'match' || (mode === 'level' && L().final)
-    ? (mode === 'level' ? `Nv ${lvl + 1} · ` : '') + `<span class="a">Tú ${score.A}</span> - <span class="b">${score.B} CPU</span>`
-    : `Nv ${lvl + 1} · ${L().n}`;
+  $('score').innerHTML = mode === 'match' || (inScen() && L().final)
+    ? (mode === 'level' ? `Nv ${lvl + 1} · ` : '') + `<span class="a">${esc(teamNames.A)} ${score.A}</span> - <span class="b">${score.B} ${esc(teamNames.B)}</span>`
+    : (mode === 'level' ? `Nv ${lvl + 1}` : '⭐') + ` · ${esc(L().n)}`;
   $('turns').textContent = 'Turnos: ' + turns;
   $('hstars').textContent = '★ ' + hintStars;
   $('pass').style.display = phase === 'A_defend' && !busy ? 'inline-block' : 'none';
@@ -456,6 +468,7 @@ async function doPass(team, h, act) {
   if (rc) {
     const rec = rc.p, pr = { pies: .95, pecho: .85, cabeza: .72 }[height] - (rc.run ? .05 : 0);
     if (rnd() < pr) {
+      if (rec.team === 'A') passCount++;
       if (rec.team === 'A' && !act.acro && rnd() < acroP(height)) {
         await moveP(rec, end, 80);
         return acrobatic(rec, height === 'cabeza' ? (rnd() < .5 ? 'chilena' : 'tijera') : 'volea');
@@ -528,6 +541,7 @@ async function looseBall(pt, exclude) {
 async function doShot(team, from, act, dur) {
   const opp = other(team), k = gk(opp), gy = goalOf(team).y, dIn = team === 'A' ? -1 : 1;
   const xg = act.xg, shotD = dist(from, { x: xg, y: gy }), ctrl = act.ctrl || null;
+  if (team === 'A') lastShotX = xg;
   if (xg < GL || xg > GR) {
     await ballFly(from, act.end, act.height, dur, 1, false, ctrl);
     await tween(250, t => { ball.y = gy + dIn * 6 * t; });
@@ -554,6 +568,7 @@ async function doShot(team, from, act, dur) {
   await tween(160, t => { ball.y = by + dIn * 3 * t; });
   netBulge(team); await pm; await dive;
   score[team]++; goalFlag = { team, kind: act.kind || 'normal' }; hud();
+  if (team === 'A' && me && lastTouch === me) meGoals++;
   const KN = { chilena: '¡GOLAZO DE CHILENA!', tijera: '¡GOLAZO DE TIJERA!', volea: '¡GOLAZO DE VOLEA!', cabezazo: '¡GOL DE CABEZA!', curva: '¡GOL CON EFECTO!', normal: '¡GOOOOL!' };
   const lv = { chilena: 3, tijera: 3, volea: 2, cabezazo: 2, curva: 2, normal: 1 }[goalFlag.kind];
   if (team === 'A') { toast(KN[goalFlag.kind] + ' ⚽', '#ffe14d', 1900); ovation(Math.min(3, lv + (mode === 'level' && lvl >= 15 ? 1 : 0))); }
@@ -567,8 +582,8 @@ async function aiPhase(att, skip) {
   const def = other(att), h = holder, moves = [];
   const own = { x: 50, y: def === 'A' ? FH : 0 };
   const k = gk(def);
-  if (k && k !== skip && !(mode === 'level' && L().n === 'Mano a mano')) moves.push(stepTo(k, { x: clamp(50 + (ball.x - 50) * .35, GL + 2, GR - 2), y: own.y + (def === 'A' ? -3 : 3) }, 4));
-  if (k && k !== skip && mode === 'level' && L().n === 'Mano a mano') moves.push(stepTo(k, { x: h.x, y: h.y + 4 }, 6));
+  if (k && k !== skip && !(inScen() && L().keeperOut)) moves.push(stepTo(k, { x: clamp(50 + (ball.x - 50) * .35, GL + 2, GR - 2), y: own.y + (def === 'A' ? -3 : 3) }, 4));
+  if (k && k !== skip && inScen() && L().keeperOut) moves.push(stepTo(k, { x: h.x, y: h.y + 4 }, 6));
   const field = players.filter(p => p.team === def && p.r !== 'POR' && p !== skip);
   if (h.r === 'POR') {
     field.forEach(p => moves.push(stepTo(p, { x: p.bx, y: p.by }, 8)));
@@ -637,6 +652,7 @@ function cpuDecide() {
 function computeHint() {
   hint = null;
   if (phase !== 'A_input' || !holder || holder.team !== 'A') return;
+  if (inScen() && L().obj && L().obj.type === 'blanco') { hint = { type: 'tiro', x: L().obj.x }; return; }
   const h = holder, k = gk('B');
   let shot = null;
   if (h.r !== 'POR' && dist(h, goalOf('A')) < 50) {
@@ -688,7 +704,7 @@ async function userAttack(act) {
   const hh = hint; hint = null;
   await doAction('A', act);
   await rewardHint(hh, act);
-  if (mode === 'level') {
+  if (inScen()) {
     if (goalFlag) return levelEnd(goalFlag.team === 'A', 'Gol del rival');
     if (!L().final) {
       if (!holder || holder.team !== 'A') return levelEnd(false, lastToast || 'Perdiste el balón');
@@ -716,18 +732,21 @@ async function userDefend(p, end) {
   if (await aiPhase('B', p)) return nextPhase();
   setInfo('Juega la CPU…'); await sleep(250);
   await doAction('B', cpuDecide());
-  if (mode === 'level' && goalFlag) return levelEnd(false, 'Gol del rival');
+  if (inScen() && goalFlag) return levelEnd(false, 'Gol del rival');
   nextPhase();
 }
 function endGame() {
   phase = 'end'; busy = true; hint = null; hud(); whistle(3);
+  if (carMatch) { carMatch = false; return carFullEnd(); }
   $('endT').textContent = score.A > score.B ? '¡Ganaste! 🏆' : score.A < score.B ? 'Perdiste 😢' : 'Empate 🤝';
-  $('endS').textContent = `Tú ${score.A} - ${score.B} CPU`;
+  $('endS').textContent = `${teamNames.A} ${score.A} - ${score.B} ${teamNames.B}`;
   $('end').style.display = 'flex';
 }
-function newMatch() {
-  mode = 'match'; score = { A: 0, B: 0 }; turns = MAX_TURNS; anims = []; goalFlag = null;
-  kickoff('A'); snapCam(); hideOv(); nextPhase();
+function newMatch(cm) {
+  mode = 'match'; score = { A: 0, B: 0 }; anims = []; goalFlag = null; meGoals = 0;
+  carMatch = !!cm; turns = cm ? FULL_TURNS : MAX_TURNS;
+  teamNames = cm ? { A: car.club, B: car.match.rival } : { A: 'Tú', B: 'CPU' };
+  kickoff('A'); me = cm ? holder : null; snapCam(); hideOv(); nextPhase();
 }
 
 // ---------- Niveles: progreso y pantallas ----------
@@ -740,8 +759,8 @@ function showLevels() {
   hideOv(); $('levels').style.display = 'flex';
 }
 $('lvGrid').addEventListener('click', e => { const b = e.target.closest('.lv'); if (b) levelIntro(+b.dataset.i); });
-function lvCard(tag, title, desc, stars, btns) {
-  $('lvTag').innerHTML = tag; $('lvT').textContent = title; $('lvD').textContent = desc; $('lvS').textContent = stars;
+function lvCard(tag, title, desc, stars, btns, html) {
+  $('lvTag').innerHTML = tag; $('lvT').textContent = title; $('lvD')[html ? 'innerHTML' : 'textContent'] = desc; $('lvS').textContent = stars;
   $('lvBtns').innerHTML = btns.map(([t, cls, id]) => `<button class="big ${cls}" data-a="${id}">${t}</button>`).join('');
   hideOv(); $('lvCard').style.display = 'flex';
 }
@@ -750,13 +769,29 @@ $('lvBtns').addEventListener('click', e => {
   if (a === 'start') { hideOv(); loadLevel(lvl); nextPhase(); }
   if (a === 'next') levelIntro(Math.min(LEVELS.length - 1, lvl + 1));
   if (a === 'list') showLevels();
+  if (a === 'menu') { hideOv(); $('menu').style.display = 'flex'; }
+  if (a === 'cgo') carStart();
+  if (a === 'cnext') carNext();
+  if (a === 'cskip') { car.tut++; carSave(); carNext(); }
+  if (a === 'cform') carSubmit();
+  if (a === 'creset') { if (e.target.dataset.sure) { carNew(); carNext(); } else { e.target.dataset.sure = 1; e.target.textContent = '¿Seguro? Toca otra vez'; } }
 });
 function levelIntro(i) {
   lvl = i; const l = LEVELS[i];
   lvCard(`<span class="k" style="background:${CATC[l.c]}">${l.c}</span> · Nivel ${i + 1} de 20`, l.n, l.d + ` (${l.t} turnos)`, '', [['Empezar', '', 'start'], ['Niveles', 'ghost', 'list']]);
 }
+function objOK() {
+  const o = L().obj; if (!o || !goalFlag || goalFlag.team !== 'A') return true;
+  if (o.type === 'blanco') return lastShotX != null && Math.abs(lastShotX - o.x) < 5;
+  if (o.type === 'pases') return passCount >= o.n;
+  if (o.type === 'kind') return o.kinds.includes(goalFlag.kind);
+  return true;
+}
+const objTxt = o => o.type === 'blanco' ? 'tenía que entrar en el blanco' : o.type === 'pases' ? `necesitabas ${o.n} pases antes del gol (diste ${passCount})` : 'no fue el tipo de gol que pedía el ejercicio';
 async function levelEnd(win, why) {
+  if (win && !objOK()) { win = false; why = '¡Gol!, pero ' + objTxt(L().obj); }
   phase = 'levelend'; busy = true; hint = null; hud();
+  if (mode === 'career') { await sleep(win ? 600 : 300); return carScenEnd(win, why); }
   await sleep(win ? 600 : 300);
   const l = L();
   if (win) {
@@ -767,6 +802,139 @@ async function levelEnd(win, why) {
   } else {
     lvCard('Nivel ' + (lvl + 1), 'Casi…', why || 'No hubo gol.', '', [['Reintentar', '', 'start'], ['Niveles', 'ghost', 'list']]);
   }
+}
+
+// ---------- Modo Carrera ----------
+const FULL_TURNS = 24;
+const COUNTRIES = ['🇲🇽 México', '🇨🇴 Colombia', '🇦🇷 Argentina', '🇪🇸 España', '🇨🇱 Chile', '🇵🇪 Perú', '🇪🇨 Ecuador', '🇻🇪 Venezuela', '🇺🇾 Uruguay', '🇵🇾 Paraguay', '🇧🇴 Bolivia', '🇨🇷 Costa Rica', '🇬🇹 Guatemala', '🇭🇳 Honduras', '🇵🇦 Panamá', '🇸🇻 El Salvador', '🇩🇴 Rep. Dominicana', '🇨🇺 Cuba', '🇧🇷 Brasil', '🇺🇸 Estados Unidos', '🌍 Otro'];
+const CLUBS = ['Atlético Utech', 'Deportivo Cóndor', 'Real Pacífico', 'Unión Volcán', 'Club Sol de Mayo', 'Racing Andino', 'Estrella del Sur', 'Halcones FC', 'Atlético Montaña', 'Sporting Brisa', 'Club Jaguares', 'Leones del Valle', 'Marea Azul FC'];
+const SPECIALS = ['Clásico', 'Final de copa', 'Derbi', 'Partido por el título'];
+let car = null, me = null, meGoals = 0, carMatch = false, teamNames = { A: 'Tú', B: 'CPU' }, pending = null;
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function carLoad() { try { car = JSON.parse(localStorage.getItem('futbolTurnosCarrera') || 'null'); } catch (e) { car = null; } }
+function carSave() { try { localStorage.setItem('futbolTurnosCarrera', JSON.stringify(car)); } catch (e) {} }
+function carNew() { car = { tut: 0, name: '', country: '', club: '', signed: false, jug: 0, trainDue: 0, trainNo: 0, matchNo: 0, match: null, rating: 60, st: { pj: 0, g: 0, e: 0, p: 0, pts: 0, goles: 0, gf: 0, gc: 0 } }; carSave(); }
+const diff = () => Math.min(10, Math.floor(car.jug / 10));
+const TUTS = [LEVELS[0], LEVELS[3], LEVELS[2]];
+const JUG = [
+  d => ({ n: 'Contraataque', d: 'Salen rápido al contraataque. Decide entre pase y conducción.', t: 4, A: [['MED', 45, 64], ['DEL', 70, 58], ...(d > 3 ? [['DEL', 28, 60]] : [])], B: [['DEF', 50, 40], ...(d > 2 ? [['DEF', 62, 30]] : []), ...(d > 6 ? [['MED', 40, 52]] : [])] }),
+  d => ({ n: 'Ataque por la banda', d: 'Recibes pegado a la línea. Desborda o mete el centro con curva.', t: 5, A: [['DEL', 86, 56], ['MED', 55, 46], ['DEL', 40, 30]], B: [['DEF', 76, 46], ['DEF', 50, 24], ...(d > 2 ? [['DEF', 36, 26]] : []), ...(d > 5 ? [['MED', 62, 40]] : [])] }),
+  d => ({ n: 'Saque de esquina', d: 'Córner a favor: centro con curva al área y remata.', t: 2, fixed: true, A: [['MED', 98, 2], ['DEL', 45, 15], ['DEL', 58, 19], ...(d > 2 ? [['DEL', 52, 26]] : [])], B: [['DEF', 47, 10], ['DEF', 60, 12], ...(d > 3 ? [['DEF', 53, 18]] : []), ...(d > 6 ? [['DEF', 42, 16]] : [])] }),
+  d => ({ n: 'Tiro libre', d: 'Falta en la frontal. La barrera tapa el centro: tiro con rosca o toque corto.', t: 2, fixed: true, A: [['MED', 50, 30], ['DEL', 34, 22], ['DEL', 66, 22]], B: [['DEF', 45, 22], ['DEF', 50, 22], ['DEF', 55, 22], ...(d > 4 ? [['DEF', 60, 22]] : [])] }),
+  d => ({ n: 'Mano a mano', d: 'Te quedaste solo ante el portero, que sale a cerrarte.', t: 3, keeperOut: true, A: [['DEL', 50, 44]], B: [['POR', 50, 18], ...(d > 3 ? [['DEF', 42, 58]] : [])] }),
+  d => ({ n: 'Centro atrás', d: 'Llegaste a la línea de fondo. Pase atrás al que llega.', t: 3, A: [['DEL', 86, 8], ['MED', 52, 30], ['DEL', 60, 18]], B: [['DEF', 52, 8], ['DEF', 44, 14], ...(d > 4 ? [['DEF', 60, 22]] : [])] }),
+  d => ({ n: 'Salida desde atrás', d: 'El rival presiona arriba. Sal jugando hasta el gol.', t: 8, A: [['DEF', 50, 112], ['MED', 28, 82], ['MED', 72, 82], ['DEL', 50, 56]], B: [['DEF', 40, 40], ['DEF', 60, 40], ['MED', 34, 74], ['MED', 66, 74], ...(d > 2 ? [['DEL', 50, 100]] : [])] }),
+  d => ({ n: 'Triangulación', d: 'Defensa cerrada. Toca rápido para abrirla.', t: 5, A: [['MED', 30, 62], ['MED', 56, 52], ['DEL', 44, 34]], B: [['DEF', 38, 28], ['DEF', 60, 28], ['MED', 46, 46], ...(d > 4 ? [['MED', 30, 44]] : [])] }),
+  d => ({ n: 'Borde del área', d: 'Recibes en la frontal con defensas delante.', t: 3, A: [['MED', 50, 34], ['DEL', 30, 24], ...(d > 3 ? [] : [['DEL', 70, 24]])], B: [['DEF', 44, 22], ['DEF', 56, 22], ...(d > 4 ? [['DEF', 38, 26]] : [])] }),
+  d => ({ n: 'Recuperación arriba', d: 'Robaste en campo rival. ¡Rápido, antes de que se ordenen!', t: 4, A: [['MED', 50, 52], ['DEL', 30, 38], ['DEL', 68, 40]], B: [['DEF', 40, 30], ['DEF', 60, 30], ['MED', 52, 60], ...(d > 5 ? [['DEF', 50, 20]] : [])] })
+];
+const TRAIN = [
+  () => { const x = rnd() < .5 ? 43 : 57; return { n: 'Tiro de precisión', d: 'Marca justo en el blanco 🎯: solo cuenta si entra ahí.', t: 2, A: [['DEL', rr(38, 62), rr(28, 36)]], B: [['DEF', 50, 22]], obj: { type: 'blanco', x } }; },
+  () => ({ n: 'Circuito de pases', d: 'Da al menos 3 pases completos y luego marca.', t: 7, A: [['MED', 50, 80], ['MED', 25, 60], ['MED', 75, 58], ['DEL', 50, 38]], B: [['DEF', 40, 50], ['DEF', 62, 46], ['DEF', 50, 26]], obj: { type: 'pases', n: 3 } }),
+  () => ({ n: 'Centro y remate acrobático', d: 'Centro con curva a la cabeza: solo vale gol de chilena, tijera o cabeza (chilena 60 %).', t: 3, A: [['MED', 90, 32], ['DEL', 50, 14]], B: [['DEF', 58, 9]], acro: { cabeza: .6 }, obj: { type: 'kind', kinds: ['chilena', 'tijera', 'cabezazo'] } }),
+  () => ({ n: 'Slalom de regate', d: 'Tres defensas en fila: regatéalos en zig-zag y marca.', t: 5, A: [['DEL', 50, 74]], B: [['DEF', 50, 62], ['DEF', 44, 48], ['DEF', 56, 34]] }),
+  () => ({ n: 'Volea al primer toque', d: 'Pase al pecho y volea: solo vale gol de volea (60 %).', t: 3, A: [['MED', 80, 52], ['DEL', 48, 20]], B: [['DEF', 38, 18]], acro: { pecho: .6 }, obj: { type: 'kind', kinds: ['volea'] } }),
+  () => ({ n: 'Tiro con rosca', d: 'Barrera de 4: solo vale gol con efecto (traza una línea curva).', t: 2, A: [['MED', 50, 32]], B: [['DEF', 43, 22], ['DEF', 48, 22], ['DEF', 53, 22], ['DEF', 58, 22]], obj: { type: 'kind', kinds: ['curva'] } })
+];
+function prepJug(sc) {
+  const flip = rnd() < .5;
+  for (const arr of [sc.A, sc.B]) arr.forEach((q, i) => {
+    if (flip) q[1] = 100 - q[1];
+    if (!(sc.fixed && arr === sc.A && i === 0) && (q[0] !== 'POR' || sc.keeperOut)) { q[1] = clamp(q[1] + rr(-3, 3), 3, 97); q[2] = clamp(q[2] + rr(-3, 3), 3, FH - 4); }
+  });
+  return sc;
+}
+const carSum = () => car && car.name ? `<div class="sum">${esc(car.country.split(' ')[0])} <b>${esc(car.name)}</b> · ${esc(car.club)} · Media <b>${car.rating}</b> · ${car.st.pj} PJ ${car.st.g}G ${car.st.e}E ${car.st.p}P · <b>${car.st.pts} pts</b> · ⚽ ${car.st.goles}</div>` : '<div class="sum">⭐ Modo Carrera</div>';
+const carBtns = (go = 'Jugar') => [[go, '', 'cgo'], ['Menú', 'ghost', 'menu']];
+function carNext() {
+  if (!car) carNew();
+  if (car.tut < 3) { const sc = TUTS[car.tut]; pending = { sc, kind: 'tut' }; return lvCard(carSum(), `Entrenamiento ${car.tut + 1} de 3: ${sc.n}`, sc.d + ` (${sc.t} turnos)`, '', carBtns('Empezar')); }
+  if (!car.name) return carForm();
+  if (!car.signed) {
+    const sc = { n: 'La prueba', d: `El entrenador de ${car.club} te quiere ver. Marca en 3 turnos para fichar.`, t: 3, A: [['DEL', 46, 52], ['MED', 72, 56]], B: [['DEF', 50, 38], ['DEF', 62, 28]] };
+    pending = { sc, kind: 'prueba' }; return lvCard(carSum(), 'La prueba', sc.d, '', carBtns('Empezar la prueba'));
+  }
+  if (car.trainDue > 0) {
+    const sc = TRAIN[car.trainNo % TRAIN.length](); pending = { sc, kind: 'train' };
+    return lvCard(carSum(), `Entrenamiento ${3 - car.trainDue} de 2: ${sc.n}`, sc.d + ` (${sc.t} turnos)`, '', carBtns('Entrenar'));
+  }
+  if (!car.match) {
+    car.matchNo++; const no = car.matchNo, spec = no % 4 === 0;
+    const rivals = CLUBS.filter(c => c !== car.club);
+    car.match = { no, rival: rivals[Math.floor(rnd() * rivals.length)], spec, specName: spec ? SPECIALS[(no / 4 - 1) % SPECIALS.length] : '', j: 0, gf: 0, ga: 0, done: false };
+    carSave();
+  }
+  const m = car.match;
+  if (m.spec && !m.done) { pending = { kind: 'full' }; return lvCard(carSum(), `⭐ ${m.specName}: ${car.club} vs ${m.rival}`, `Partido especial completo: 7 contra 7, ${FULL_TURNS} turnos. ¡Tú eres el número 7!`, '', carBtns('Jugar el partido')); }
+  if (!m.spec && m.j < 3) {
+    const sc = prepJug(JUG[Math.floor(rnd() * JUG.length)](diff()));
+    sc.min = Math.round([rr(5, 30), rr(35, 60), rr(65, 89)][m.j]);
+    pending = { sc, kind: 'jug' };
+    return lvCard(carSum(), `Partido ${m.no} · ${car.club} ${m.gf}-${m.ga} ${m.rival}`, `Min ${sc.min}' · Jugada ${m.j + 1} de 3 · ${sc.n}: ${sc.d} (${sc.t} turnos)`, '', carBtns());
+  }
+  return carMatchEnd();
+}
+function carForm() {
+  const opt = (a, sel) => a.map(c => `<option${c === sel ? ' selected' : ''}>${esc(c)}</option>`).join('');
+  lvCard(carSum(), 'Tu jugador', `<div class="form">
+    <label>Tu nombre<input id="fName" maxlength="16" autocomplete="off" value="${esc(car.name)}"></label>
+    <label>Tu país<select id="fCountry">${opt(COUNTRIES, car.country || COUNTRIES[0])}</select></label>
+    <label>Tu club<select id="fClub">${opt(CLUBS, car.club)}<option value="__otro">Otro (escríbelo)…</option></select></label>
+    <input id="fClubO" maxlength="22" placeholder="Nombre de tu club" style="display:none">
+    <div id="fErr" style="color:#ff8a8a;font-weight:700"></div></div>`, '', [['Guardar y seguir', '', 'cform'], ['Menú', 'ghost', 'menu']], true);
+  $('fClub').onchange = () => { $('fClubO').style.display = $('fClub').value === '__otro' ? 'block' : 'none'; };
+}
+function carSubmit() {
+  const name = $('fName').value.trim(), club = $('fClub').value === '__otro' ? $('fClubO').value.trim() : $('fClub').value;
+  if (!name) { $('fErr').textContent = 'Escribe tu nombre.'; return; }
+  if (!club) { $('fErr').textContent = 'Escribe el nombre de tu club.'; return; }
+  car.name = name; car.country = $('fCountry').value; car.club = club; carSave(); carNext();
+}
+function carStart() {
+  audioInit();
+  if (pending.kind === 'full') { newMatch(true); return; }
+  hideOv(); loadScenario(pending.sc, 'career'); me = players[0]; meGoals = 0;
+  teamNames = { A: car.club || 'Tú', B: (car.match && car.match.rival) || 'Rival' };
+  nextPhase();
+}
+function addJug(n) {
+  const before = Math.floor(car.jug / 20); car.jug += n;
+  if (Math.floor(car.jug / 20) > before) car.trainDue = 2;
+}
+function carScenEnd(win, why) {
+  const k = pending.kind, mine = goalFlag && goalFlag.team === 'A' && lastTouch === me;
+  if (win) whistle(2);
+  if (k === 'tut') {
+    if (win) { car.tut++; carSave(); return lvCard(carSum(), '¡Bien hecho!', 'Entrenamiento superado.', '★', [['Continuar', '', 'cnext']]); }
+    return lvCard(carSum(), 'Sigue practicando', why || 'No hubo gol.', '', [['Repetir', '', 'cgo'], ['Saltar', 'ghost', 'cskip']]);
+  }
+  if (k === 'prueba') {
+    if (win) { car.signed = true; car.rating = 62; carSave(); ovation(2); return lvCard(carSum(), `¡Fichaste por ${car.club}! ✍️`, `Bienvenido, ${car.name}. Empieza la temporada: partidos de 3 jugadas, partidos especiales completos y 2 entrenamientos cada 20 jugadas.`, '★★★', [['Empezar temporada', '', 'cnext']]); }
+    return lvCard(carSum(), 'El entrenador te da otra oportunidad', why || 'No hubo gol.', '', [['Repetir la prueba', '', 'cgo'], ['Menú', 'ghost', 'menu']]);
+  }
+  if (k === 'train') {
+    car.trainDue = Math.max(0, car.trainDue - 1); car.trainNo++; if (win) car.rating = Math.min(99, car.rating + 1); carSave();
+    return lvCard(carSum(), win ? 'Entrenamiento completado 💪' : 'Entrenamiento terminado', win ? 'Tu media sube +1.' : (why || 'Sin gol.'), win ? '★' : '', [['Continuar', '', 'cnext']]);
+  }
+  // jugada de partido
+  const m = car.match; m.j++; addJug(1);
+  let msg = win ? (mine ? `¡Gol de ${car.name}!` : `¡Gol de ${car.club}!`) : (why || 'Se perdió la ocasión.');
+  if (win) { m.gf++; if (mine) { car.st.goles++; car.rating = Math.min(99, car.rating + 1); } }
+  if (rnd() < .18 + diff() * .02) { m.ga++; msg += ` · El rival marcó en el minuto ${Math.min(90, pending.sc.min + Math.round(rr(2, 20)))}'.`; }
+  carSave();
+  lvCard(carSum(), `${car.club} ${m.gf}-${m.ga} ${m.rival}`, msg, '', [['Continuar', '', 'cnext']]);
+}
+function carFullEnd() {
+  const m = car.match; m.gf = score.A; m.ga = score.B; m.done = true; car.st.goles += meGoals;
+  if (meGoals) car.rating = Math.min(99, car.rating + meGoals);
+  addJug(3); carSave(); mode = 'career'; carMatchEnd();
+}
+function carMatchEnd() {
+  const m = car.match, st = car.st; st.pj++; st.gf += m.gf; st.gc += m.ga;
+  const res = m.gf > m.ga ? 'g' : m.gf < m.ga ? 'p' : 'e'; st[res]++; st.pts += { g: 3, e: 1, p: 0 }[res];
+  if (res === 'g') ovation(m.spec ? 3 : 2); else whistle(3);
+  car.match = null; carSave();
+  lvCard(carSum(), { g: '¡Victoria! 🏆', e: 'Empate 🤝', p: 'Derrota 😢' }[res], `${m.spec ? m.specName + ' · ' : ''}Partido ${m.no}: ${car.club} ${m.gf}-${m.ga} ${m.rival}` + (car.trainDue ? ' · Toca entrenar (2 sesiones).' : ''), '', [['Continuar', '', 'cnext'], ['Menú', 'ghost', 'menu'], ['Borrar carrera', 'ghost', 'creset']]);
 }
 
 // ================= 3D =================
@@ -1029,6 +1197,7 @@ const tmpV = new THREE.Vector3();
 function toScreen(x, y, h) { tmpV.set(WX(x), h, WZ(y)).project(camera); return [(tmpV.x + 1) / 2 * W, (1 - tmpV.y) / 2 * H, tmpV.z]; }
 function labelsHTML() {
   const pv = preview, Lb = [];
+  if (car && car.name && me && players.includes(me) && (mode === 'career' || carMatch)) Lb.push([esc(car.name), me, 10.5, '#9fd0ff']);
   if (hint && phase === 'A_input' && !busy && !drawing) {
     if (hint.type === 'pase') Lb.push(['★ ¡Pásasela!', hint.p, 13, '#ffe14d']);
     else Lb.push(['🎯 ¡Marca aquí!', { x: hint.x, y: 0 }, BAR + 2.5, '#ffe14d']);
@@ -1069,7 +1238,16 @@ function labelsHTML() {
 // Cámaras: TV (lateral, como en las transmisiones), detrás y completa
 const CAMS = ['estrella', 'tv', 'detras', 'completa'], CAMN = { estrella: '🎥 Estrella', tv: '🎥 TV', detras: '🎥 Detrás', completa: '🎥 Toda' };
 const camPos = new THREE.Vector3(0, 120, 140), camLook = new THREE.Vector3(0, 0, 0);
+let camYaw = 0;
 function cameraGoal() {
+  const [p, l] = cameraGoal0();
+  if (camYaw && camMode !== 'completa') {
+    const cx = WX(ball.x), cz = WZ(ball.y), c = Math.cos(camYaw), s = Math.sin(camYaw);
+    for (const v of [p, l]) { const dx = v.x - cx, dz = v.z - cz; v.x = cx + dx * c + dz * s; v.z = cz - dx * s + dz * c; }
+  } else if (camYaw) { const dx = p.x - l.x, dz = p.z - l.z, c = Math.cos(camYaw), s = Math.sin(camYaw); p.x = l.x + dx * c + dz * s; p.z = l.z - dx * s + dz * c; }
+  return [p, l];
+}
+function cameraGoal0() {
   const asp = W / H, land = asp > 1;
   camera.fov = camMode === 'tv' ? (land ? 38 : 62) : camMode === 'estrella' ? (land ? 50 : 64) : land ? 48 : 58;
   const vf = camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * asp);
@@ -1161,6 +1339,12 @@ $('cam').onclick = () => {
 $('snd').onclick = () => { muted = !muted; $('snd').textContent = muted ? '🔇' : '🔊'; audioInit(); if (master) master.gain.value = muted ? 0 : .9; };
 $('menuB').onclick = () => { hideOv(); $('menu').style.display = 'flex'; };
 $('playMatch').onclick = () => { audioInit(); newMatch(); };
+$('playCareer').onclick = () => { audioInit(); carLoad(); carNext(); };
+const yawName = () => { const d = ((Math.round(camYaw / (Math.PI / 6)) % 12) + 12) % 12; return { 0: 'normal', 3: 'desde la derecha', 6: 'desde el frente', 9: 'desde la izquierda' }[d]; };
+const rot = d => { camYaw += d; const n = yawName(); if (n) toast('Cámara ' + n, '#fff', 700); };
+$('rotR').onclick = () => rot(Math.PI / 6);
+$('rotL').onclick = () => rot(-Math.PI / 6);
+$('rot0').onclick = () => { camYaw = 0; toast('Cámara normal', '#fff', 600); };
 $('playLevels').onclick = () => { audioInit(); showLevels(); };
 $('lvBack').onclick = () => { hideOv(); $('menu').style.display = 'flex'; };
 $('again').onclick = () => { audioInit(); newMatch(); };
