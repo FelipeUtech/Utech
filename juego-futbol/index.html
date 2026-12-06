@@ -58,7 +58,7 @@
 </div>
 <div id="vig" style="position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse at center,transparent 58%,rgba(0,0,0,.38) 100%)"></div>
 <div id="labels"></div>
-<div id="camCtl"><button class="btn rb" id="rotR" title="Girar la cámara a la derecha">↻</button><button class="btn rb" id="rot0" title="Cámara normal" style="font-size:14px">⊙</button><button class="btn rb" id="rotL" title="Girar la cámara a la izquierda">↺</button></div>
+<div id="camCtl"><button class="btn rb" id="rotR" title="Girar la cámara a la derecha">↻</button><button class="btn rb" id="rot0" title="Cámara normal" style="font-size:14px">⊙</button><button class="btn rb" id="rotL" title="Girar la cámara a la izquierda">↺</button><button class="btn rb" id="zIn" title="Acercar">＋</button><button class="btn rb" id="zOut" title="Alejar">－</button></div>
 <div id="info">Elige un modo para empezar</div>
 <div id="toast"></div>
 <div id="err">No se pudo cargar el motor 3D. Revisa tu conexión a internet y recarga la página.</div>
@@ -73,8 +73,9 @@
       <summary>Cómo se juega</summary>
       <ul>
         <li>El <b>aro azul con flecha</b> marca a tu jugador con el balón. Traza una línea <b>desde él</b>.</li>
-        <li><b>Línea corta</b> → sigues caminando. <b>Larga</b> → pase o tiro. <b>Zig-zag</b> → regate.</li>
-        <li><b>Línea curva</b> → <b>centro o tiro con efecto</b>: el balón hace la curva, sube un nivel de altura y engaña más al portero.</li>
+        <li><b>Línea corta</b> → <b>conduces</b> el balón siguiendo tu trazo (puede ser curvo); si pasas pegado a un rival, te lo puede disputar. ¿Te equivocaste al trazar? <b>Regresa el dedo a tu jugador</b> y suelta para cancelar.</li>
+        <li><b>Línea larga</b> → pase o tiro. <b>Zig-zag</b> → regate.</li>
+        <li><b>Línea curva</b> → <b>centro o tiro con efecto</b>. En los pases el balón sigue tu curva; en los <b>tiros el efecto es mucho mayor</b>: el balón se abre y se cierra hacia el arco, gira con estela dorada y engaña más al portero.</li>
         <li>Hitbox en <span class="k" style="background:#ffe14d">cabeza</span> <span class="k" style="background:#ff9f40">pecho</span> <span class="k" style="background:#4dff88">pies</span>. Pase corto → pies, medio → pecho, largo → cabeza.</li>
         <li>Tus jugadores <b>leen el pase</b>: de cabeza 20 % <b>chilena o tijera</b> (si no, en el área pueden <b>cabecear</b>); de pecho 30 % <b>volea</b>.</li>
         <li><b>Pase al espacio</b>: si lo pones delante de un compañero, <b>anticipa y corre a recibir</b>. A veces, tras recibir, <b>sigue corriendo</b> con el balón.</li>
@@ -82,7 +83,7 @@
         <li><b>Tiro</b>: traza hasta dentro de la portería. La <span style="color:#ff6b6b">zona roja</span> es lo que alcanza el portero.</li>
         <li>Defendiendo (en partido): traza una <b>carrerita</b> con uno de tus jugadores, o pulsa «Pasar».</li>
         <li><b>Estrellas de ayuda</b>: una ★ grande sobre un compañero dice <b>«¡Pásasela!»</b>; un blanco dentro del arco dice <b>«¡Marca aquí!»</b>. Si sigues la pista ganas estrellas (+1 por el pase, +2 por el gol en el blanco).</li>
-        <li><b>↻ ↺</b> giran la cámara alrededor de la jugada (tres toques a ↻ = mirar desde la derecha); <b>⊙</b> la regresa.</li>
+        <li><b>＋ －</b> (o pellizcar con dos dedos) acercan y alejan la cámara. <b>↻ ↺</b> giran la cámara alrededor de la jugada (tres toques a ↻ = mirar desde la derecha); <b>⊙</b> la regresa. También puedes <b>girar con el dedo</b>: desliza sobre el campo (lejos del balón) o gira dos dedos.</li>
         <li>🎥 cambia la cámara: <b>Estrella</b> (detrás de tu jugador), <b>TV</b> (de lado, como en las transmisiones; mejor con el celular horizontal), <b>detrás</b> o <b>completa</b>.</li>
       </ul>
     </details>
@@ -129,6 +130,7 @@ const MAX_TURNS = 30;
 const ZN = { pies: 'los pies', pecho: 'el pecho', cabeza: 'la cabeza' };
 const ZCOL = { cabeza: '#ffe14d', pecho: '#ff9f40', pies: '#4dff88' };
 const ACRO_DEF = { cabeza: .2, pecho: .3 };
+const SHOT_EFFECT = 1.8;
 const BUMP = { pies: 'pecho', pecho: 'cabeza', cabeza: 'cabeza' };
 const FORM = [
   { r: 'POR', x: 50, y: 145 }, { r: 'DEF', x: 24, y: 121 }, { r: 'DEF', x: 50, y: 125 }, { r: 'DEF', x: 76, y: 121 },
@@ -212,6 +214,7 @@ function loadScenario(sc, m) {
     const list = lv.A.map(a => mkP('A', ...a));
     lv.B.forEach(b => list.push(mkP('B', ...b)));
     if (!list.some(p => p.team === 'B' && p.r === 'POR')) list.push(mkP('B', 'POR', 50, 4));
+    if (lv.recover && !list.some(p => p.team === 'A' && p.r === 'POR')) list.push(mkP('A', 'POR', 50, 145));
     setPlayers(list); holder = players[0]; ball.h = 0; whistle(1);
   }
   snapCam();
@@ -219,7 +222,8 @@ function loadScenario(sc, m) {
 
 // ---------- Animaciones ----------
 let anims = [];
-function tween(dur, fn) { return new Promise(res => anims.push({ t0: performance.now(), dur: Math.max(1, dur), fn, res })); }
+let gameT = 0, timeScale = 1;
+function tween(dur, fn) { return new Promise(res => anims.push({ t0: gameT, dur: Math.max(1, dur), fn, res })); }
 const sleep = ms => tween(ms, () => {});
 const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 function moveP(p, to, dur = 400) {
@@ -346,7 +350,14 @@ function crossT(s, c, e, gy, dIn) {
 function makeShot(team, s, c, e, height, extra = {}) {
   const gy = goalOf(team).y, tc = crossT(s, c, e, gy, team === 'A' ? -1 : 1);
   const end = bez(s, c, e, tc); end.y = gy;
-  return Object.assign({ type: 'tiro', xg: end.x, end, ctrl: c ? lerp(s, c, tc) : null, height, surprise: c ? .82 : 1, kind: c ? 'curva' : 'normal' }, extra);
+  let cc = c ? lerp(s, c, tc) : null;
+  if (cc) { // efecto exagerado: misma salida y misma llegada, pero el balón se abre mucho más
+    const mid = lerp(s, end, .5), u = unit(s, end), n = { x: -u.y, y: u.x };
+    const al = (cc.x - mid.x) * u.x + (cc.y - mid.y) * u.y, dv = (cc.x - mid.x) * n.x + (cc.y - mid.y) * n.y;
+    cc = { x: mid.x + u.x * al + n.x * dv * SHOT_EFFECT, y: mid.y + u.y * al + n.y * dv * SHOT_EFFECT };
+    cc.y = team === 'A' ? Math.max(cc.y, 3) : Math.min(cc.y, FH - 3); cc.x = clamp(cc.x, 6, 94);
+  }
+  return Object.assign({ type: 'tiro', xg: end.x, end, ctrl: cc, height, surprise: cc ? .72 : 1, kind: cc ? 'curva' : 'normal' }, extra);
 }
 function buildAction(team, pts) {
   const a = analyze(pts);
@@ -354,7 +365,7 @@ function buildAction(team, pts) {
     const path = truncPath(pts, 36).map(p => ({ x: clamp(p.x, 1, FW - 1), y: clamp(p.y, 1, FH - 1) }));
     return { type: 'regate', path, end: path.at(-1), zig: a.zig };
   }
-  if (a.D < 16) return { type: 'caminar', end: { x: clamp(a.e.x, 1, FW - 1), y: clamp(a.e.y, 1, FH - 1) } };
+  if (a.D < 16) { const path = truncPath(pts, 22).map(p => ({ x: clamp(p.x, 1, FW - 1), y: clamp(p.y, 1, FH - 1) })); return { type: 'caminar', path, end: path.at(-1) }; }
   let e = a.e, D = a.D, ctrl = null;
   if (a.zig === 0 && a.maxDev > Math.max(3, a.D * .1)) {
     const M = a.apex; ctrl = { x: 2 * M.x - (a.s.x + e.x) / 2, y: 2 * M.y - (a.s.y + e.y) / 2 };
@@ -398,11 +409,34 @@ function aimAway(team, miss = .22) {
 // ---------- Resolver acciones ----------
 async function doAction(team, act) {
   const h = holder;
-  if (act.type === 'caminar') { await moveP(h, act.end, 380); return; }
+  if (act.type === 'caminar') return doCarry(team, h, act);
   if (act.type === 'regate') return doRegate(team, h, act);
   return doPass(team, h, act);
 }
 
+async function doCarry(team, h, act) {
+  const pts = act.path || [{ x: h.x, y: h.y }, act.end], cum = cumLen(pts), total = cum.at(-1);
+  const ch = [];
+  for (const p of players) if (p.team !== team) {
+    let best = { d: 1e9, s: 0 };
+    for (let i = 1; i < pts.length; i++) { const si = segInfo(p, pts[i - 1], pts[i]); if (si.d < best.d) best = { d: si.d, s: cum[i - 1] + si.t * (cum[i] - cum[i - 1]) }; }
+    if (best.d < R + 1 && best.s > 1.5) ch.push({ p, ...best });
+  }
+  ch.sort((a, b) => a.s - b.s);
+  let s0 = 0;
+  for (const c of ch) {
+    await moveAlong(h, pts, cum, s0, c.s); s0 = c.s;
+    if (rnd() < .55) {
+      toast(team === 'A' ? '¡Protegiste el balón!' : 'El rival protegió el balón', team === 'A' ? '#7fd3ff' : '#ff8a8a', 700);
+      await moveP(c.p, { x: c.p.x + rr(-2.5, 2.5), y: c.p.y + rr(-2, 2) }, 180);
+    } else {
+      await moveP(c.p, { x: h.x, y: h.y }, 200); holder = c.p;
+      toast(team === 'A' ? '¡Te la quitaron en la conducción!' : '¡Se la quitaste!', team === 'A' ? '#ff6b6b' : '#7fd3ff');
+      await sleep(450); return;
+    }
+  }
+  await moveAlong(h, pts, cum, s0, total);
+}
 async function doRegate(team, h, act) {
   toast('¡Regate!', '#ffe14d', 700);
   const pts = act.path, cum = cumLen(pts), total = cum.at(-1);
@@ -441,7 +475,8 @@ async function doPass(team, h, act) {
   const from = { x: h.x, y: h.y }, end = act.end, height = act.height, ctrl = act.ctrl || null;
   const D = pathLen(from, end, ctrl), dur = 280 + D * 9, isShot = act.type === 'tiro';
   kick(); lastTouch = h;
-  for (const c of interceptors(team, from, end, height, isShot, ctrl)) {
+  ballFx = isShot ? (ctrl ? 'rosca' : 'tiro') : ''; ballSpin = ctrl ? Math.sign((ctrl.x - (from.x + end.x) / 2) * (end.y - from.y) - (ctrl.y - (from.y + end.y) / 2) * (end.x - from.x)) || 1 : 0;
+  for (const c of isShot ? [] : interceptors(team, from, end, height, false, ctrl)) {
     const pr = { pies: .7, pecho: .55, cabeza: .45 }[height] * (c.ant ? .4 : 1);
     if (rnd() < pr) {
       const pt = bez(from, ctrl, end, c.t);
@@ -539,6 +574,10 @@ async function looseBall(pt, exclude) {
 }
 
 async function doShot(team, from, act, dur) {
+  camFocus = { from: { x: from.x, y: from.y }, xg: act.xg, gy: goalOf(team).y };
+  try { return await doShot0(team, from, act, dur); } finally { camFocus = null; timeScale = 1; }
+}
+async function doShot0(team, from, act, dur) {
   const opp = other(team), k = gk(opp), gy = goalOf(team).y, dIn = team === 'A' ? -1 : 1;
   const xg = act.xg, shotD = dist(from, { x: xg, y: gy }), ctrl = act.ctrl || null;
   if (team === 'A') lastShotX = xg;
@@ -557,15 +596,26 @@ async function doShot(team, from, act, dur) {
   }
   if (save) {
     const pm = moveP(k, { x: xg, y: gy - dIn * 1.5 }, dur * .85);
+    timeScale = .6;
     await ballFly(from, { x: xg, y: gy - dIn * 1.5 }, act.height, dur, 1, false, ctrl); await pm; await dive;
-    holder = k; toast('¡ATAJADA!', '#7fd3ff', 1200);
+    timeScale = 1; shake = .7;
     if (team === 'A') groan(); else crowdBurst(900, .15, 1.5);
+    if (rnd() < .35) { // da rebote
+      toast('¡Atajada… y rebote!', '#ffe14d', 1000);
+      const bp = { x: clamp(xg + rr(-14, 14), 25, 75), y: clamp(gy - dIn * rr(8, 18), 2, FH - 2) }, sx = ball.x, sy = ball.y;
+      const back = pose(k, { rz: 0, lift: 0 }, 500);
+      await tween(420, t => { ball.x = sx + (bp.x - sx) * t; ball.y = sy + (bp.y - sy) * t; ball.h = Math.abs(Math.sin(t * Math.PI)) * 2.5; });
+      await back; return looseBall(bp, k);
+    }
+    holder = k; toast('¡ATAJADA!', '#7fd3ff', 1200);
     await pose(k, { rz: 0, lift: 0 }, 500); await sleep(300); return;
   }
   const pm = k ? moveP(k, { x: k.x + Math.sign(xg - k.x) * Math.min(diff, reach), y: gy - dIn * 1.5 }, dur * .85) : null;
+  timeScale = .45;
   await ballFly(from, act.end, act.height, dur, 1, false, ctrl);
   const by = ball.y;
   await tween(160, t => { ball.y = by + dIn * 3 * t; });
+  timeScale = 1; shake = 1;
   netBulge(team); await pm; await dive;
   score[team]++; goalFlag = { team, kind: act.kind || 'normal' }; hud();
   if (team === 'A' && me && lastTouch === me) meGoals++;
@@ -659,7 +709,7 @@ function computeHint() {
     for (const x of [42, 58, 50, 45, 55]) {
       const D = dist(h, { x, y: 0 }), hg = heightFor(D);
       const reach = k ? keeperReach(hg, D) : 0, diff = k ? Math.abs(k.x - x) : 99;
-      const ints = interceptors('A', h, { x, y: 0 }, hg, true, null).length;
+      const ints = 0;
       const sc = (diff - reach) * 2 - ints * 20 - D * .2;
       if (!shot || sc > shot.sc) shot = { sc, x };
     }
@@ -692,7 +742,7 @@ function nextPhase() {
   if (turns <= 0) return mode === 'match' ? endGame() : levelEnd(false, 'Se acabaron los turnos');
   if (holder.team === 'A') {
     phase = 'A_input'; computeHint();
-    setInfo('<b>Tu turno</b> · corta: caminar · larga: pase/tiro · curva: centro · zig-zag: regate');
+    setInfo('<b>Tu turno</b> · corta: conducir · larga: pase/tiro · curva: centro · zig-zag: regate');
   } else {
     phase = 'A_defend'; hint = null;
     setInfo('<b>Defiende</b> · traza una carrerita con uno de tus jugadores, o pulsa «Pasar»');
@@ -706,7 +756,7 @@ async function userAttack(act) {
   await rewardHint(hh, act);
   if (inScen()) {
     if (goalFlag) return levelEnd(goalFlag.team === 'A', 'Gol del rival');
-    if (!L().final) {
+    if (!L().final && !L().recover) {
       if (!holder || holder.team !== 'A') return levelEnd(false, lastToast || 'Perdiste el balón');
       if (turns <= 0) return levelEnd(false, 'Se acabaron los turnos');
       if (await aiPhase('A')) return levelEnd(false, 'Te la quitaron en carrerita');
@@ -852,6 +902,7 @@ function carNext() {
   if (!car.name) return carForm();
   if (!car.signed) {
     const sc = { n: 'La prueba', d: `El entrenador de ${car.club} te quiere ver. Marca en 3 turnos para fichar.`, t: 3, A: [['DEL', 46, 52], ['MED', 72, 56]], B: [['DEF', 50, 38], ['DEF', 62, 28]] };
+    sc.recover = true; sc.t += 2;
     pending = { sc, kind: 'prueba' }; return lvCard(carSum(), 'La prueba', sc.d, '', carBtns('Empezar la prueba'));
   }
   if (car.trainDue > 0) {
@@ -868,9 +919,9 @@ function carNext() {
   if (m.spec && !m.done) { pending = { kind: 'full' }; return lvCard(carSum(), `⭐ ${m.specName}: ${car.club} vs ${m.rival}`, `Partido especial completo: 7 contra 7, ${FULL_TURNS} turnos. ¡Tú eres el número 7!`, '', carBtns('Jugar el partido')); }
   if (!m.spec && m.j < 3) {
     const sc = prepJug(JUG[Math.floor(rnd() * JUG.length)](diff()));
-    sc.min = Math.round([rr(5, 30), rr(35, 60), rr(65, 89)][m.j]);
+    sc.min = Math.round([rr(5, 30), rr(35, 60), rr(65, 89)][m.j]); sc.recover = true; sc.t += 3;
     pending = { sc, kind: 'jug' };
-    return lvCard(carSum(), `Partido ${m.no} · ${car.club} ${m.gf}-${m.ga} ${m.rival}`, `Min ${sc.min}' · Jugada ${m.j + 1} de 3 · ${sc.n}: ${sc.d} (${sc.t} turnos)`, '', carBtns());
+    return lvCard(carSum(), `Partido ${m.no} · ${car.club} ${m.gf}-${m.ga} ${m.rival}`, `Min ${sc.min}' · Jugada ${m.j + 1} de 3 · ${sc.n}: ${sc.d} (${sc.t} turnos). Si pierdes el balón, ¡recupéralo!`, '', carBtns());
   }
   return carMatchEnd();
 }
@@ -1132,6 +1183,7 @@ const target = new THREE.Group(); scene.add(target);
 const trail = [];
 for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(.7 * (1 - i / 14), 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .35 * (1 - i / 12), depthWrite: false })); m.visible = false; scene.add(m); trail.push(m); }
 const trailPos = [];
+let ballFx = '', ballSpin = 0, shake = 0, camFocus = null, camZoom = 1;
 
 // Vista previa de la línea
 const previewG = new THREE.Group(); scene.add(previewG);
@@ -1163,6 +1215,7 @@ function buildPreview3D() {
   if (!drawing) return;
   ribbon(drawing.pts.map(p => V(p.x, p.y, .12)), .45, '#ffffff', .55);
   const pv = preview; if (!pv) return;
+  if (pv.cancel) { ringAt(drawing.p.x, drawing.p.y, 4, '#ff5050', .8); return; }
   if (pv.def) {
     const s = drawing.p;
     ribbon([V(s.x, s.y, .16), V(pv.end.x, pv.end.y, .16)], 1, '#7fd3ff');
@@ -1171,7 +1224,7 @@ function buildPreview3D() {
   }
   const act = pv.act, h = holder;
   if (act.type === 'regate') ribbon(act.path.map(p => V(p.x, p.y, .16)), 1, '#ffe14d');
-  else if (act.type === 'caminar') { ribbon([V(h.x, h.y, .16), V(act.end.x, act.end.y, .16)], 1, '#ffffff'); ringAt(act.end.x, act.end.y, 1.6, '#ffffff'); }
+  else if (act.type === 'caminar') { ribbon((act.path || [h, act.end]).map(p => V(p.x, p.y, .16)), 1, '#ffffff'); ringAt(act.end.x, act.end.y, 1.6, '#ffffff'); }
   else {
     const land = act.type === 'pase' && !pv.rc, arc = [], gnd = [];
     for (let i = 0; i <= 36; i++) { const t = i / 36, q = bez(h, act.ctrl, act.end, t); arc.push(V(q.x, q.y, .9 + ballH(act.height, t, land))); gnd.push(V(q.x, q.y, .12)); }
@@ -1202,15 +1255,16 @@ function labelsHTML() {
     if (hint.type === 'pase') Lb.push(['★ ¡Pásasela!', hint.p, 13, '#ffe14d']);
     else Lb.push(['🎯 ¡Marca aquí!', { x: hint.x, y: 0 }, BAR + 2.5, '#ffe14d']);
   }
-  if (drawing && pv) {
+  if (drawing && pv && pv.cancel) Lb.push(['✖ Suelta para cancelar', drawing.p, 9, '#ff8a8a']);
+  else if (drawing && pv) {
     if (pv.def) Lb.push([pv.tackle ? '¡Entrada! (55 %)' : 'Carrerita', pv.end, 3, pv.tackle ? '#ffe14d' : '#7fd3ff']);
     else {
       const act = pv.act;
-      if (act.type === 'caminar') Lb.push(['Sigues caminando', act.end, 4, '#fff']);
+      if (act.type === 'caminar') Lb.push([(pv.contest ? '⚠ Conducción: te pueden disputar' : 'Conduces el balón'), act.end, 4, pv.contest ? '#ff9f40' : '#fff']);
       else if (act.type === 'regate') Lb.push(['¡Regate! ×' + act.zig + ' (' + Math.round(Math.min(.82, .5 + .1 * act.zig) * 100) + ' %)', act.end, 4, '#ffe14d']);
       else if (act.type === 'tiro') {
         const out = act.xg < GL || act.xg > GR;
-        Lb.push([out ? 'Tiro desviado: ¡va fuera!' : (act.ctrl ? '¡Tiro con rosca' : '¡Tiro') + ' a ' + ZN[act.height] + '! Rojo = portero', { x: 50, y: 0 }, BAR + 3, out ? '#ff9f40' : '#ffe14d']);
+        if (!out) Lb.push([(act.ctrl ? '¡Tiro con rosca' : '¡Tiro') + ' a ' + ZN[act.height] + '! Rojo = portero', { x: 50, y: 0 }, BAR + 3, '#ffe14d']);
       } else {
         const out = act.end.x < 0 || act.end.x > FW || act.end.y > FH;
         Lb.push([(out ? 'Aquí va a quedar tu balón (¡fuera!)' : 'Aquí va a quedar tu balón') + (act.ctrl ? ' · centro con curva' : ''), act.end, -2.5, out ? '#ff9f40' : '#ffe14d']);
@@ -1240,7 +1294,15 @@ const CAMS = ['estrella', 'tv', 'detras', 'completa'], CAMN = { estrella: '🎥 
 const camPos = new THREE.Vector3(0, 120, 140), camLook = new THREE.Vector3(0, 0, 0);
 let camYaw = 0;
 function cameraGoal() {
+  if (camFocus && camMode !== 'completa') { // cámara detrás del balón en el tiro
+    const f = camFocus, gx = WX(f.xg), gz = WZ(f.gy), bx = WX(ball.x), bz = WZ(ball.y);
+    let dx = WX(f.from.x) - gx, dz = WZ(f.from.y) - gz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    const near = Math.hypot(bx - gx, bz - gz) < 10 ? 10 - Math.hypot(bx - gx, bz - gz) : 0;
+    camera.fov = W > H ? 46 : 62;
+    return [new THREE.Vector3(bx + dx * (22 + near) - dz * 6, 13 + near * .4, bz + dz * (22 + near) + dx * 6), new THREE.Vector3((gx + bx) / 2, 2.5, (gz + bz) / 2 - dz * 6)];
+  }
   const [p, l] = cameraGoal0();
+  if (camZoom !== 1) p.sub(l).multiplyScalar(camZoom).add(l);
   if (camYaw && camMode !== 'completa') {
     const cx = WX(ball.x), cz = WZ(ball.y), c = Math.cos(camYaw), s = Math.sin(camYaw);
     for (const v of [p, l]) { const dx = v.x - cx, dz = v.z - cz; v.x = cx + dx * c + dz * s; v.z = cz - dx * s + dz * c; }
@@ -1253,7 +1315,9 @@ function cameraGoal0() {
   const vf = camera.fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * asp);
   const bx = WX(ball.x), bz = WZ(ball.y);
   if (camMode === 'estrella') {
-    const f = land ? 1.1 : 1.3, tx = clamp(bx * .75, -32, 32), tz = clamp(bz, -66, 72);
+    let f = land ? 1.1 : 1.3;
+    if (hint && hint.type === 'pase' && phase === 'A_input') { const dd = dist(hint.p, ball); if (dd > 25) f *= 1 + Math.min(.45, (dd - 25) / 70); }
+    const tx = clamp(bx * .75, -32, 32), tz = clamp(bz, -66, 72);
     return [new THREE.Vector3(tx, 28 * f, tz + 30 * f), new THREE.Vector3(tx * .9, 0, tz - 14)];
   }
   if (camMode === 'tv') {
@@ -1286,9 +1350,23 @@ function screenD(p, e) {
   const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
   return Math.min(...[0, 3, 5.5].map(h => { const [sx, sy] = toScreen(p.x, p.y, h); return Math.hypot(sx - mx, sy - my); }));
 }
+const ptrs = new Map(); let pinch = null;
+const pinchD = () => { const [a, b] = [...ptrs.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+const pinchA = () => { const [a, b] = [...ptrs.values()]; return Math.atan2(b.y - a.y, b.x - a.x); };
+let swipe = null;
 cv.addEventListener('pointerdown', e => {
-  if (busy) return;
-  if (phase === 'A_input' && screenD(holder, e) < 45) {
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 2) { drawing = null; preview = null; clearPreview3D(); swipe = null; pinch = { d0: pinchD(), z0: camZoom, a0: pinchA(), y0: camYaw }; }
+}, true);
+cv.addEventListener('pointermove', e => {
+  if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && ptrs.size === 2) { camZoom = clamp(pinch.z0 * pinch.d0 / pinchD(), .5, 1.9); let da = pinchA() - pinch.a0; da = Math.atan2(Math.sin(da), Math.cos(da)); camYaw = pinch.y0 + da; }
+  else if (swipe && swipe.id === e.pointerId) camYaw = swipe.y0 + (e.clientX - swipe.x) / W * 3.2;
+}, true);
+for (const ev of ['pointerup', 'pointercancel']) cv.addEventListener(ev, e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; if (swipe && swipe.id === e.pointerId) swipe = null; }, true);
+cv.addEventListener('pointerdown', e => {
+  if (pinch) return;
+  if (busy) {} else if (phase === 'A_input' && screenD(holder, e) < 45) {
     drawing = { mode: 'att', p: holder, pts: [{ x: holder.x, y: holder.y }] };
   } else if (phase === 'A_defend') {
     const mine = players.filter(p => p.team === 'A');
@@ -1296,15 +1374,17 @@ cv.addEventListener('pointerdown', e => {
     if (screenD(p, e) < 45) drawing = { mode: 'def', p, pts: [{ x: p.x, y: p.y }] };
   }
   if (drawing) { cv.setPointerCapture(e.pointerId); updatePreview(); }
+  else if (ptrs.size === 1) { swipe = { id: e.pointerId, x: e.clientX, y0: camYaw }; cv.setPointerCapture(e.pointerId); }
 });
 cv.addEventListener('pointermove', e => {
   if (!drawing) return;
   const q = toL(e); if (!q) return;
-  if (dist(q, drawing.pts.at(-1)) > .7) { drawing.pts.push(q); updatePreview(); }
+  if (dist(q, drawing.pts.at(-1)) > .7) { drawing.pts.push(q); drawing.maxD = Math.max(drawing.maxD || 0, dist(q, drawing.pts[0])); updatePreview(); }
 });
 function endDraw() {
   if (!drawing) return;
   const d = drawing, pv = preview; drawing = null; preview = null; clearPreview3D();
+  if (pv && pv.cancel) { toast('Jugada cancelada', '#ddd', 700); return; }
   if (!pv || dist(d.pts[0], d.pts.at(-1)) < 2.5) return;
   if (d.mode === 'att') userAttack(pv.act); else userDefend(d.p, pv.end);
 }
@@ -1314,10 +1394,12 @@ cv.addEventListener('pointercancel', () => { drawing = null; preview = null; cle
 function updatePreview() {
   const d = drawing;
   if (d.pts.length < 2) { preview = null; buildPreview3D(); return; }
+  if ((d.maxD || 0) > 6 && dist(d.pts.at(-1), d.pts[0]) < 3.5) { preview = { cancel: true }; buildPreview3D(); return; }
   if (d.mode === 'att') {
     const act = buildAction('A', d.pts), pv = { act };
+    if (act.type === 'caminar') pv.contest = players.some(p => p.team === 'B' && (act.path || [holder, act.end]).some(q => dist(p, q) < R + 1));
     if (act.type === 'pase' || act.type === 'tiro') {
-      pv.ints = interceptors('A', holder, act.end, act.height, act.type === 'tiro', act.ctrl);
+      pv.ints = act.type === 'pase' ? interceptors('A', holder, act.end, act.height, false, act.ctrl) : [];
       if (act.type === 'pase') pv.rc = findReceiver('A', holder, act.end);
       else pv.reach = keeperReach(act.height, dist(holder, act.end), act.surprise);
     }
@@ -1344,7 +1426,9 @@ const yawName = () => { const d = ((Math.round(camYaw / (Math.PI / 6)) % 12) + 1
 const rot = d => { camYaw += d; const n = yawName(); if (n) toast('Cámara ' + n, '#fff', 700); };
 $('rotR').onclick = () => rot(Math.PI / 6);
 $('rotL').onclick = () => rot(-Math.PI / 6);
-$('rot0').onclick = () => { camYaw = 0; toast('Cámara normal', '#fff', 600); };
+$('rot0').onclick = () => { camYaw = 0; camZoom = 1; toast('Cámara normal', '#fff', 600); };
+$('zIn').onclick = () => { camZoom = clamp(camZoom / 1.18, .5, 1.9); };
+$('zOut').onclick = () => { camZoom = clamp(camZoom * 1.18, .5, 1.9); };
 $('playLevels').onclick = () => { audioInit(); showLevels(); };
 $('lvBack').onclick = () => { hideOv(); $('menu').style.display = 'flex'; };
 $('again').onclick = () => { audioInit(); newMatch(); };
@@ -1368,7 +1452,7 @@ function sync(dt, now) {
     m.ang = angLerp(m.ang, target, Math.min(1, dt * 8)); m.root.rotation.y = m.ang;
     const sp = m.px == null ? 0 : Math.hypot(p.x - m.px, p.y - m.py) / Math.max(dt, 1e-3);
     m.px = p.x; m.py = p.y;
-    const moving = sp > 2 && !p.lift ? Math.min(1, sp / 12) : 0;
+    const moving = sp > 2 && !p.lift ? Math.min(1, sp / 12) : 0; m.mv = moving;
     m.ph += dt * (8 + sp * .4) * (moving ? 1 : 0);
     const sw = Math.sin(m.ph) * .8 * moving, breathe = Math.sin(now / 400 + i) * .04;
     m.legL.rotation.x = sw; m.legR.rotation.x = -sw; m.armL.rotation.x = -sw * .8; m.armR.rotation.x = sw * .8;
@@ -1381,7 +1465,8 @@ function sync(dt, now) {
   });
   if (holder) {
     const dr = holder.team === 'A' ? -1 : 1;
-    ball.x = holder.x; ball.y = holder.y + dr * 1.7; ball.h = 0;
+    const hm = playerMeshes[players.indexOf(holder)], tch = hm && hm.mv ? 1.4 * Math.abs(Math.sin(hm.ph * .5)) : 0;
+    ball.x = holder.x + Math.sin(hm ? hm.ang : 0) * (1.7 + tch) - (Math.sin(hm ? hm.ang : 0) * 1.7); ball.y = holder.y + dr * (1.7 + tch); ball.h = 0;
     holderMark.visible = true; holderMark.position.set(WX(holder.x), 0, WZ(holder.y));
     const col = holder.team === 'A' ? '#4fa8ff' : '#ff6b6b', pu = 1 + Math.sin(now / 200) * .08;
     holderMark.userData.ring.material.color.set(col); holderMark.userData.arrow.material.color.set(col);
@@ -1400,18 +1485,24 @@ function sync(dt, now) {
   else trailPos.length = 0;
   trail.forEach((m, i) => { const q = trailPos[i * 1 + 1]; m.visible = !!q && i < trailPos.length - 1; if (q) m.position.set(...q); });
   ballM.position.set(WX(ball.x), .85 + ball.h, WZ(ball.y));
-  ballM.rotation.x -= dt * 9 * (holder ? 0 : 1);
+  ballM.rotation.x -= dt * 9 * (holder ? 0 : 1) * timeScale;
+  if (!holder && ballSpin) ballM.rotation.y += dt * (ballFx === 'rosca' ? 30 : 14) * ballSpin * timeScale;
+  const tc = ballFx === 'rosca' ? '#ffd23f' : ballFx === 'tiro' ? '#ffffff' : '#e8f4ff';
+  trail.forEach((m, i) => { m.material.color.set(tc); m.scale.setScalar(ballFx === 'rosca' ? 1.35 : 1); });
   const jump = now < crowdJump ? 1 : 0;
   stands.forEach((s, i) => { s.position.y = 8 + jump * Math.abs(Math.sin(now / 110 + i)) * 1.1; });
-  const [cp, cl] = cameraGoal(), k = Math.min(1, dt * 2.5);
+  const [cp, cl] = cameraGoal(), k = 1 - Math.exp(-dt * (camFocus ? 5 : 3));
   camera.updateProjectionMatrix();
   camPos.lerp(cp, k); camLook.lerp(cl, k);
-  camera.position.copy(camPos); camera.lookAt(camLook);
+  camera.position.copy(camPos);
+  if (shake > .01) { camera.position.x += (rnd() - .5) * shake * 1.2; camera.position.y += (rnd() - .5) * shake * .8; shake *= Math.exp(-dt * 5); }
+  camera.lookAt(camLook);
 }
 function loop(now) {
   const dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+  gameT += dt * 1000 * timeScale;
   for (const a of [...anims]) {
-    const t = Math.min(1, (now - a.t0) / a.dur); a.fn(t);
+    const t = Math.min(1, (gameT - a.t0) / a.dur); a.fn(t);
     if (t >= 1) { anims.splice(anims.indexOf(a), 1); a.res(); }
   }
   sync(dt, now);
