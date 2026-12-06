@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lluvia de estrellas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: juguetón, nocturno, de feria
+   IDEA: una noche de verano donde caen estrellas y tú las recoges con un farolillo
+   PICTURE: el propio tablero de juego, cielo con montañas y luna
+   COLOUR and TYPE: azul noche profundo, oro cálido, coral para peligro; Baloo 2
+   LAYOUT: título pequeño, tablero grande centrado, marcador encima, controles debajo */
+:root{color-scheme:dark;--bg:#0d1430;--ink:#f4efe2;--gold:#ffc94a;--coral:#ff6b5e;--mint:#6fe3c1;--dim:#8a93b8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0%,#1b2656,var(--bg) 60%);color:var(--ink);font:16px/1.5 "Baloo 2",system-ui,sans-serif;min-height:100vh;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:18px 14px 28px}
+h1{font-size:clamp(28px,6vw,44px);line-height:1.05;margin:0 0 4px;font-weight:800;color:var(--gold);text-wrap:balance}
+.sub{margin:0 0 14px;color:var(--dim)}
+.hud{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-bottom:10px;font-size:18px}
+.hud b{color:var(--gold);font-variant-numeric:tabular-nums}
+.lives{color:var(--coral);letter-spacing:2px}
+.board{position:relative;border-radius:18px;overflow:hidden;box-shadow:0 18px 50px #0008,inset 0 0 0 2px #ffffff14;aspect-ratio:4/5;max-height:74vh;margin:0 auto;touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:#0b1028cc;backdrop-filter:blur(3px)}
+.overlay[hidden]{display:none}
+.overlay h2{font-size:clamp(28px,7vw,42px);margin:0 0 8px;color:var(--gold);line-height:1.05}
+.overlay p{margin:0 0 16px;max-width:34ch}
+button{font:inherit;font-weight:800;font-size:18px;min-height:48px;padding:6px 26px;border:0;border-radius:999px;background:var(--gold);color:#2a1c00;cursor:pointer;box-shadow:0 4px 0 #b8860b}
+button:active{transform:translateY(2px);box-shadow:0 2px 0 #b8860b}
+button:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;color:var(--dim);font-size:15px}
+.legend span i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.pad{display:none;gap:10px;margin-top:12px}
+.pad button{flex:1;background:#ffffff18;color:var(--ink);box-shadow:none;font-size:24px}
+@media (hover:none){.pad{display:flex}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Lluvia de estrellas</h1>
+  <p class="sub">Recoge las estrellas con tu farolillo y esquiva los meteoritos.</p>
+  <div class="hud">
+    <span>Puntos <b id="score">0</b></span>
+    <span>Nivel <b id="level">1</b></span>
+    <span>Récord <b id="best">0</b></span>
+    <span class="lives" id="lives" aria-label="Vidas">♥♥♥</span>
+  </div>
+  <div class="board" id="board">
+    <canvas id="c"></canvas>
+    <div class="overlay" id="ov">
+      <h2 id="ovTitle">¿Listo?</h2>
+      <p id="ovText">Muévete con ← → (o A / D), arrastrando el dedo o con el ratón. P para pausar.</p>
+      <button id="go">Jugar</button>
+    </div>
+  </div>
+  <div class="pad"><button id="L" aria-label="Izquierda">◀</button><button id="R" aria-label="Derecha">▶</button></div>
+  <div class="legend">
+    <span><i style="background:var(--gold)"></i>Estrella +1</span>
+    <span><i style="background:var(--mint)"></i>Estrella fugaz +5</span>
+    <span><i style="background:#9fb4ff"></i>Escudo</span>
+    <span><i style="background:var(--coral)"></i>Meteorito −1 vida</span>
+  </div>
+</div>
+<script>
+{
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),board=document.getElementById('board');
+const $=id=>document.getElementById(id);
+let W=0,H=0,dpr=1;
+const resize=()=>{const r=board.getBoundingClientRect();dpr=Math.min(2,window.devicePixelRatio||1);W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);makeSky()};
+const ro=new ResizeObserver(resize);ro.observe(board);
+
+let best=0;try{best=+localStorage.getItem('lluvia-best')||0}catch(e){}
+$('best').textContent=best;
+
+let bg=[];
+function makeSky(){bg=Array.from({length:70},()=>({x:Math.random()*W,y:Math.random()*H*0.7,r:Math.random()*1.4+0.3,t:Math.random()*6}))}
+
+const S={state:'menu',score:0,lives:3,level:1,items:[],parts:[],t:0,spawn:0,shield:0,shake:0};
+const P={x:0.5,w:70,v:0,target:null};
+const keys={};
+
+function reset(){Object.assign(S,{state:'play',score:0,lives:3,level:1,items:[],parts:[],t:0,spawn:0,shield:0,shake:0});P.x=0.5;P.target=null;hud()}
+function hud(){$('score').textContent=S.score;$('level').textContent=S.level;$('lives').textContent='♥'.repeat(S.lives)+'♡'.repeat(Math.max(0,3-S.lives));$('best').textContent=best}
+
+function spawn(){
+  const r=Math.random(),lv=S.level;
+  let type='star';
+  if(r<Math.min(0.18+lv*0.04,0.45))type='rock';
+  else if(r>0.97)type='shield';
+  else if(r>0.88)type='comet';
+  const sp=(90+lv*22)*(type==='comet'?1.6:type==='rock'?1.1+Math.random()*0.4:1)*(0.85+Math.random()*0.3);
+  S.items.push({type,x:20+Math.random()*(W-40),y:-20,vy:sp,vx:type==='comet'?(Math.random()-0.5)*80:0,rot:Math.random()*6,r:type==='rock'?14+Math.random()*8:12});
+}
+function burst(x,y,col,n){for(let i=0;i<n;i++){const a=Math.random()*6.28,s=40+Math.random()*160;S.parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-40,life:0.6+Math.random()*0.4,col})}}
+
+function update(dt){
+  S.t+=dt;
+  // movimiento
+  const pw=P.w,px=P.x*W;
+  let dir=(keys.ArrowLeft||keys.a||keys.L?-1:0)+(keys.ArrowRight||keys.d||keys.R?1:0);
+  let nx=px;
+  if(dir){nx=px+dir*(380+S.level*15)*dt;P.target=null}
+  else if(P.target!=null){nx=px+(P.target-px)*Math.min(1,dt*14)}
+  P.x=Math.max(pw/2,Math.min(W-pw/2,nx))/W;
+  // aparición
+  S.spawn-=dt;
+  if(S.spawn<=0){spawn();S.spawn=Math.max(0.28,0.95-S.level*0.07)*(0.7+Math.random()*0.6)}
+  const cx=P.x*W,cy=H-48;
+  for(const it of S.items){
+    it.y+=it.vy*dt;it.x+=it.vx*dt;it.rot+=dt*(it.type==='rock'?2:1);
+    if(it.x<12||it.x>W-12)it.vx*=-1;
+    if(it.y>cy-18&&it.y<cy+22&&Math.abs(it.x-cx)<pw/2+it.r*0.6){
+      it.dead=true;
+      if(it.type==='star'){S.score+=1;burst(it.x,it.y,'#ffc94a',10)}
+      else if(it.type==='comet'){S.score+=5;burst(it.x,it.y,'#6fe3c1',22)}
+      else if(it.type==='shield'){S.shield=6;burst(it.x,it.y,'#9fb4ff',18)}
+      else if(S.shield>0){S.score+=2;burst(it.x,it.y,'#9fb4ff',14)}
+      else{S.lives--;S.shake=0.35;burst(it.x,it.y,'#ff6b5e',24);if(navigator.vibrate)try{navigator.vibrate(80)}catch(e){}}
+      const nl=1+Math.floor(S.score/20);if(nl>S.level){S.level=nl;burst(cx,cy,'#fff',30)}
+      hud();
+      if(S.lives<=0)return over();
+    }
+    if(it.y>H+30)it.dead=true;
+  }
+  S.items=S.items.filter(i=>!i.dead);
+  for(const p of S.parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=260*dt;p.life-=dt}
+  S.parts=S.parts.filter(p=>p.life>0);
+  if(S.shield>0)S.shield-=dt;
+  if(S.shake>0)S.shake-=dt;
+}
+
+function over(){
+  S.state='over';
+  const nuevo=S.score>best;
+  if(nuevo){best=S.score;try{localStorage.setItem('lluvia-best',best)}catch(e){}}
+  hud();
+  showOv(nuevo?'¡Nuevo récord!':'Fin de la partida',`Has recogido ${S.score} punto${S.score===1?'':'s'} y llegado al nivel ${S.level}.`,'Otra vez');
+}
+function showOv(t,p,b){$('ovTitle').textContent=t;$('ovText').textContent=p;$('go').textContent=b;$('ov').hidden=false;$('go').focus()}
+
+function star(x,y,r,rot,col){ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,rr=i%2?r*0.45:r;ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}ctx.closePath();ctx.fillStyle=col;ctx.shadowColor=col;ctx.shadowBlur=14;ctx.fill();ctx.restore()}
+
+function draw(){
+  ctx.save();
+  if(S.shake>0)ctx.translate((Math.random()-0.5)*10,(Math.random()-0.5)*10);
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0a1030');g.addColorStop(0.7,'#1c2a63');g.addColorStop(1,'#33306b');
+  ctx.fillStyle=g;ctx.fillRect(-10,-10,W+20,H+20);
+  for(const s of bg){ctx.globalAlpha=0.4+0.6*Math.abs(Math.sin(S.t*1.5+s.t));ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,6.28);ctx.fill()}
+  ctx.globalAlpha=1;
+  // luna
+  ctx.fillStyle='#fff6d6';ctx.shadowColor='#fff3c0';ctx.shadowBlur=40;ctx.beginPath();ctx.arc(W*0.8,H*0.14,Math.min(W,H)*0.07,0,6.28);ctx.fill();ctx.shadowBlur=0;
+  ctx.fillStyle='#1c2a63';ctx.beginPath();ctx.arc(W*0.8+Math.min(W,H)*0.03,H*0.14-Math.min(W,H)*0.015,Math.min(W,H)*0.06,0,6.28);ctx.fill();
+  // montañas
+  const hills=[[H*0.8,'#252860',0.9],[H*0.86,'#1a1c48',1.4]];
+  for(const[h,col,f]of hills){ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(0,H);for(let x=0;x<=W;x+=W/24)ctx.lineTo(x,h-Math.sin(x/W*6.28*f+f)*H*0.05-Math.sin(x/W*17*f)*H*0.015);ctx.lineTo(W,H);ctx.fill()}
+  // objetos
+  for(const it of S.items){
+    if(it.type==='star')star(it.x,it.y,it.r,it.rot,'#ffc94a');
+    else if(it.type==='comet'){ctx.strokeStyle='#6fe3c155';ctx.lineWidth=6;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(it.x,it.y);ctx.lineTo(it.x-it.vx*0.15,it.y-40);ctx.stroke();star(it.x,it.y,it.r,it.rot*3,'#6fe3c1')}
+    else if(it.type==='shield'){ctx.strokeStyle='#9fb4ff';ctx.lineWidth=3;ctx.shadowColor='#9fb4ff';ctx.shadowBlur=12;ctx.beginPath();ctx.arc(it.x,it.y,it.r,0,6.28);ctx.stroke();ctx.fillStyle='#9fb4ff55';ctx.fill();ctx.shadowBlur=0}
+    else{ctx.fillStyle='#ff6b5e44';ctx.beginPath();ctx.ellipse(it.x,it.y-it.r*1.4,it.r*0.6,it.r*1.6,0,0,6.28);ctx.fill();
+      ctx.save();ctx.translate(it.x,it.y);ctx.rotate(it.rot);ctx.fillStyle='#6b4a52';ctx.beginPath();for(let i=0;i<8;i++){const a=i*0.785,rr=it.r*(0.8+((i*7)%3)*0.12);ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}ctx.closePath();ctx.fill();
+      ctx.fillStyle='#ff6b5e';ctx.beginPath();ctx.arc(-it.r*0.25,-it.r*0.2,it.r*0.22,0,6.28);ctx.arc(it.r*0.3,it.r*0.25,it.r*0.15,0,6.28);ctx.fill();ctx.restore()}
+  }
+  // farolillo
+  const cx=P.x*W,cy=H-48,w=P.w;
+  ctx.fillStyle='#ffc94a22';ctx.beginPath();ctx.ellipse(cx,cy,w*0.9,34,0,0,6.28);ctx.fill();
+  ctx.fillStyle='#e8a33a';ctx.beginPath();ctx.moveTo(cx-w/2,cy-10);ctx.quadraticCurveTo(cx,cy+46,cx+w/2,cy-10);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#ffd877';ctx.fillRect(cx-w/2-4,cy-14,w+8,7);
+  ctx.fillStyle='#fff3c088';ctx.beginPath();ctx.ellipse(cx-w*0.15,cy+4,w*0.12,6,-0.3,0,6.28);ctx.fill();
+  if(S.shield>0){ctx.strokeStyle=`rgba(159,180,255,${0.4+0.4*Math.sin(S.t*10)})`;ctx.lineWidth=3;ctx.beginPath();ctx.arc(cx,cy,w*0.75,Math.PI,0);ctx.stroke()}
+  for(const p of S.parts){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.col;ctx.fillRect(p.x-2,p.y-2,4,4)}
+  ctx.globalAlpha=1;ctx.restore();
+}
+
+let last=performance.now();
+function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;if(S.state==='play')update(dt);else S.t+=dt;draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+function start(){$('ov').hidden=true;reset()}
+$('go').addEventListener('click',()=>{if(S.state==='pause'){S.state='play';$('ov').hidden=true}else start()});
+function pause(){if(S.state==='play'){S.state='pause';showOv('En pausa','Pulsa P o el botón para seguir.','Seguir')}else if(S.state==='pause'){S.state='play';$('ov').hidden=true}}
+addEventListener('keydown',e=>{const k=e.key.length===1?e.key.toLowerCase():e.key;if(['ArrowLeft','ArrowRight',' '].includes(k))e.preventDefault();
+  if(k==='p')return pause();
+  if((k===' '||k==='Enter')&&S.state!=='play'&&document.activeElement!==$('go')){S.state==='pause'?pause():start();return}
+  keys[k]=true});
+addEventListener('keyup',e=>{const k=e.key.length===1?e.key.toLowerCase():e.key;keys[k]=false});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(S.state==='play')pause()});
+const pt=e=>{const r=board.getBoundingClientRect();P.target=e.clientX-r.left};
+board.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)pt(e)});
+board.addEventListener('pointerdown',pt);
+for(const id of['L','R']){const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();keys[id]=true});for(const ev of['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,()=>keys[id]=false)}
+}
+</script>
+</body>
+</html>
